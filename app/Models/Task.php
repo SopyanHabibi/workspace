@@ -32,5 +32,26 @@ class Task extends Model
     {
         return $this->hasMany(TaskChecklistItem::class);
     }
+    public function stage()
+    {
+        return $this->belongsTo(WorkflowStage::class, 'stage_id');
+    }
+
+    // Task yang harus selesai lebih dulu
+    public function dependencies()
+    {
+        return $this->belongsToMany(Task::class, 'task_dependencies', 'task_id', 'depends_on_task_id');
+    }
+
+    // Task yang menunggu task ini
+    public function dependents()
+    {
+        return $this->belongsToMany(Task::class, 'task_dependencies', 'depends_on_task_id', 'task_id');
+    }
+
+    public function isBlocked(): bool
+    {
+        return $this->dependencies()->where('status', '!=', 'done')->exists();
+    }
 }
 

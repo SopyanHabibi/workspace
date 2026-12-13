@@ -19,6 +19,7 @@ import {
     NotebookPen,
     Settings,
     Boxes,
+    Inbox,
 } from "lucide-vue-next";
 import { computed } from "vue";
 
@@ -47,6 +48,7 @@ const menuItems = [
     { title: "Notes", href: "/notes", icon: NotebookPen },
     { title: "Calendar", href: "/calendar", icon: CalendarDays },
     { title: "Documents", href: "/documents", icon: FileStack },
+    { title: 'Work Inbox', href: '/inbox', icon: Inbox },
 ];
 </script>
 
