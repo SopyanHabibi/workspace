@@ -1,4 +1,3 @@
-
 <?php
 
 use App\Http\Controllers\ProjectController;
@@ -23,7 +22,7 @@ Route::get('avatars/{filename}', function ($filename) {
     if (!file_exists($path)) {
         abort(404);
     }
-    
+
     return response()->file($path, [
         'Content-Type' => mime_content_type($path),
         'Cache-Control' => 'public, max-age=86400',
@@ -64,6 +63,10 @@ Route::middleware(['auth'])->group(function () {
     Route::get('search', SearchController::class)->name('search');
 
     Route::get('focus/{task}', [FocusController::class, 'show'])->name('focus.show');
+    Route::post('focus/{task}/sessions', [FocusController::class, 'logSession'])->name('focus.sessions');
+    Route::post('focus/{task}/checklist', [FocusController::class, 'addItem'])->name('focus.checklist.add');
+    Route::patch('checklist/{item}', [FocusController::class, 'toggleItem'])->name('focus.checklist.toggle');
+    Route::delete('checklist/{item}', [FocusController::class, 'removeItem'])->name('focus.checklist.remove');
 });
 
-require __DIR__.'/settings.php';
+require __DIR__ . '/settings.php';

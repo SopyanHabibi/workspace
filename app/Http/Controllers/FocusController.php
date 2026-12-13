@@ -2,7 +2,10 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\FocusSession;
 use App\Models\Task;
+use App\Models\TaskChecklistItem;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 
@@ -25,6 +28,73 @@ class FocusController extends Controller
                 'project_id'  => $task->project_id,
                 'project'     => $task->project->name,
             ],
+            'notes' => $task->notes()->latest()->get()->map(fn ($n) => [
+                'id'      => $n->id,
+                'title'   => $n->title,
+                'content' => $n->content,
+            ]),
+            'documents' => $task->documents()->latest()->get()->map(fn ($d) => [
+                'id'             => $d->id,
+                'original_name'  => $d->original_name,
+                'size_formatted' => $d->size_formatted,
+            ]),
+            'checklist' => $task->checklistItems()->orderBy('id')->get(['id', 'title', 'is_done']),
+            'focusMinutes' => (int) FocusSession::where('task_id', $task->id)->sum('minutes'),
         ]);
+    }
+
+    public function logSession(Request $request, Task $task)
+    {
+        Gate::authorize('update', $task);
+
+        $data = $request->validate([
+            'minutes' => ['required', 'integer', 'between:1,180'],
+        ]);
+
+        FocusSession::create([
+            'user_id' => $request->user()->id,
+            'task_id' => $task->id,
+            'minutes' => $data['minutes'],
+        ]);
+
+        $request->user()->activityLogs()->create([
+            'action'       => 'focused',
+            'subject_type' => Task::class,
+            'subject_id'   => $task->id,
+            'description'  => "Fokus {$data['minutes']} menit pada tugas \"{$task->title}\"",
+        ]);
+
+        return back();
+    }
+
+    public function addItem(Request $request, Task $task)
+    {
+        Gate::authorize('update', $task);
+
+        $data = $request->validate([
+            'title' => ['required', 'string', 'max:255'],
+        ]);
+
+        $task->checklistItems()->create($data);
+
+        return back();
+    }
+
+    public function toggleItem(TaskChecklistItem $item)
+    {
+        Gate::authorize('update', $item->task);
+
+        $item->update(['is_done' => ! $item->is_done]);
+
+        return back();
+    }
+
+    public function removeItem(TaskChecklistItem $item)
+    {
+        Gate::authorize('update', $item->task);
+
+        $item->delete();
+
+        return back();
     }
 }

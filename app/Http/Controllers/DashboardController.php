@@ -15,7 +15,7 @@ class DashboardController extends Controller
         $projects = $workspace->projects()
             ->withCount([
                 'tasks',
-                'tasks as done_tasks_count' => fn ($q) => $q->where('status', 'done'),
+                'tasks as done_tasks_count' => fn($q) => $q->where('status', 'done'),
             ])
             ->get();
 
@@ -25,10 +25,10 @@ class DashboardController extends Controller
             ->pluck('tasks')
             ->flatten()
             ->where('status', '!=', 'done')
-            ->sortByDesc(fn ($task) => TaskPriority::score($task))
+            ->sortByDesc(fn($task) => TaskPriority::score($task))
             ->take(5)
             ->values()
-            ->map(fn ($task) => [
+            ->map(fn($task) => [
                 'id' => $task->id,
                 'title' => $task->title,
                 'project_id' => $task->project_id,
@@ -48,8 +48,9 @@ class DashboardController extends Controller
                 'total_projects' => $projects->count(),
                 'total_tasks' => $projects->sum('tasks_count'),
                 'done_tasks' => $projects->sum('done_tasks_count'),
+                'focus_minutes' => (int) \App\Models\FocusSession::where('user_id', $request->user()->id)->sum('minutes'),
             ],
-            'projects' => $projects->map(fn ($p) => [
+            'projects' => $projects->map(fn($p) => [
                 'id' => $p->id,
                 'name' => $p->name,
                 'status' => $p->status,
