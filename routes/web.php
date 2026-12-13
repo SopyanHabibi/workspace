@@ -10,6 +10,7 @@ use App\Http\Controllers\NoteListController;
 use App\Http\Controllers\CalendarController;
 use App\Http\Controllers\DocumentController;
 use App\Http\Controllers\SearchController;
+use App\Http\Controllers\FocusController;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
@@ -61,6 +62,8 @@ Route::middleware(['auth'])->group(function () {
     Route::get('documents/{document}/preview-file', [DocumentController::class, 'previewFile'])->name('documents.preview-file');
 
     Route::get('search', SearchController::class)->name('search');
+
+    Route::get('focus/{task}', [FocusController::class, 'show'])->name('focus.show');
 });
 
 require __DIR__.'/settings.php';

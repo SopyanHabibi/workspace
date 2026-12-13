@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, Link, router, useForm } from '@inertiajs/vue3';
+import { Head, Link, router, useForm } from "@inertiajs/vue3";
 import {
     ArrowLeft,
     CalendarDays,
@@ -10,13 +10,14 @@ import {
     MoreHorizontal,
     Plus,
     Trash2,
-} from 'lucide-vue-next';
-import { computed, ref } from 'vue';
+    Target,
+} from "lucide-vue-next";
+import { computed, ref } from "vue";
 
 interface Task {
     id: number;
     title: string;
-    status: 'todo' | 'in_progress' | 'done';
+    status: "todo" | "in_progress" | "done";
     importance: number;
     due_at: string | null;
 }
@@ -41,43 +42,51 @@ interface Project {
 
 const props = defineProps<{ project: Project }>();
 
-const activeTab = ref<'tasks' | 'notes'>('tasks');
+const activeTab = ref<"tasks" | "notes">("tasks");
 
-const importanceLabel: Record<number, string> = { 1: 'Low', 2: 'Medium', 3: 'High' };
+const importanceLabel: Record<number, string> = {
+    1: "Low",
+    2: "Medium",
+    3: "High",
+};
 const importanceStyle: Record<number, string> = {
-    1: 'bg-green-500/15 text-green-400',
-    2: 'bg-yellow-500/15 text-yellow-400',
-    3: 'bg-red-500/15 text-red-400',
+    1: "bg-green-500/15 text-green-400",
+    2: "bg-yellow-500/15 text-yellow-400",
+    3: "bg-red-500/15 text-red-400",
 };
 
-const statusIcon: Record<Task['status'], any> = {
+const statusIcon: Record<Task["status"], any> = {
     todo: Circle,
     in_progress: Clock,
     done: CheckCircle2,
 };
 
-const statusStyle: Record<Task['status'], string> = {
-    todo: 'text-muted-foreground',
-    in_progress: 'text-primary',
-    done: 'text-green-500',
+const statusStyle: Record<Task["status"], string> = {
+    todo: "text-muted-foreground",
+    in_progress: "text-primary",
+    done: "text-green-500",
 };
 
 const taskForm = useForm({
-    title: '',
+    title: "",
     importance: 2,
-    due_at: '',
+    due_at: "",
 });
 
 const noteForm = useForm({
-    title: '',
-    content: '',
+    title: "",
+    content: "",
     task_id: null as number | null,
 });
 
 const totalTasks = computed(() => props.project.tasks.length);
-const doneTasks = computed(() => props.project.tasks.filter((t) => t.status === 'done').length);
+const doneTasks = computed(
+    () => props.project.tasks.filter((t) => t.status === "done").length,
+);
 const progress = computed(() =>
-    totalTasks.value ? Math.round((doneTasks.value / totalTasks.value) * 100) : 0,
+    totalTasks.value
+        ? Math.round((doneTasks.value / totalTasks.value) * 100)
+        : 0,
 );
 
 function addTask() {
@@ -87,7 +96,7 @@ function addTask() {
     });
 }
 
-function setStatus(task: Task, status: Task['status']) {
+function setStatus(task: Task, status: Task["status"]) {
     router.patch(`/tasks/${task.id}`, { status }, { preserveScroll: true });
 }
 
@@ -117,14 +126,20 @@ function removeProject() {
 }
 
 function formatDue(value: string | null): string {
-    if (!value) return 'No deadline';
+    if (!value) return "No deadline";
     const d = new Date(value);
     const now = new Date();
-    const diffDays = Math.ceil((d.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
-    if (diffDays < 0) return 'Overdue';
-    if (diffDays === 0) return 'Today';
-    if (diffDays === 1) return 'Tomorrow';
-    return d.toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
+    const diffDays = Math.ceil(
+        (d.getTime() - now.getTime()) / (1000 * 60 * 60 * 24),
+    );
+    if (diffDays < 0) return "Overdue";
+    if (diffDays === 0) return "Today";
+    if (diffDays === 1) return "Tomorrow";
+    return d.toLocaleDateString("id-ID", {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+    });
 }
 
 function taskTitle(taskId: number | null): string | null {
@@ -158,25 +173,37 @@ function taskTitle(taskId: number | null): string | null {
         <div class="rounded-xl border bg-card p-6 space-y-4">
             <div class="flex items-start justify-between gap-4">
                 <div class="flex items-center gap-3">
-                    <div class="flex h-12 w-12 items-center justify-center rounded-xl bg-primary/15">
+                    <div
+                        class="flex h-12 w-12 items-center justify-center rounded-xl bg-primary/15"
+                    >
                         <FolderKanban class="h-6 w-6 text-primary" />
                     </div>
                     <div>
                         <h1 class="text-xl font-bold">{{ project.name }}</h1>
-                        <p v-if="project.description" class="text-sm text-muted-foreground">
+                        <p
+                            v-if="project.description"
+                            class="text-sm text-muted-foreground"
+                        >
                             {{ project.description }}
                         </p>
                     </div>
                 </div>
                 <span
                     class="rounded-full px-3 py-1 text-xs font-medium shrink-0"
-                    :class="project.status === 'completed'
-                        ? 'bg-green-500/15 text-green-400'
-                        : project.status === 'archived'
-                            ? 'bg-muted text-muted-foreground'
-                            : 'bg-primary/15 text-primary'"
+                    :class="
+                        project.status === 'completed'
+                            ? 'bg-green-500/15 text-green-400'
+                            : project.status === 'archived'
+                              ? 'bg-muted text-muted-foreground'
+                              : 'bg-primary/15 text-primary'
+                    "
                 >
-                    {{ project.status === 'active' ? 'In Progress' : project.status.charAt(0).toUpperCase() + project.status.slice(1) }}
+                    {{
+                        project.status === "active"
+                            ? "In Progress"
+                            : project.status.charAt(0).toUpperCase() +
+                              project.status.slice(1)
+                    }}
                 </span>
             </div>
 
@@ -184,7 +211,11 @@ function taskTitle(taskId: number | null): string | null {
             <div class="space-y-2">
                 <div class="flex items-center justify-between text-sm">
                     <span class="text-muted-foreground">Progress</span>
-                    <span class="font-medium">{{ doneTasks }}/{{ totalTasks }} tasks ({{ progress }}%)</span>
+                    <span class="font-medium"
+                        >{{ doneTasks }}/{{ totalTasks }} tasks ({{
+                            progress
+                        }}%)</span
+                    >
                 </div>
                 <div class="h-2 w-full overflow-hidden rounded-full bg-muted">
                     <div
@@ -208,18 +239,22 @@ function taskTitle(taskId: number | null): string | null {
             <button
                 @click="activeTab = 'tasks'"
                 class="rounded-md px-4 py-1.5 text-sm transition-colors"
-                :class="activeTab === 'tasks'
-                    ? 'bg-primary text-primary-foreground font-medium'
-                    : 'text-muted-foreground hover:text-foreground'"
+                :class="
+                    activeTab === 'tasks'
+                        ? 'bg-primary text-primary-foreground font-medium'
+                        : 'text-muted-foreground hover:text-foreground'
+                "
             >
                 Tasks ({{ totalTasks }})
             </button>
             <button
                 @click="activeTab = 'notes'"
                 class="rounded-md px-4 py-1.5 text-sm transition-colors"
-                :class="activeTab === 'notes'
-                    ? 'bg-primary text-primary-foreground font-medium'
-                    : 'text-muted-foreground hover:text-foreground'"
+                :class="
+                    activeTab === 'notes'
+                        ? 'bg-primary text-primary-foreground font-medium'
+                        : 'text-muted-foreground hover:text-foreground'
+                "
             >
                 Notes ({{ project.notes.length }})
             </button>
@@ -259,11 +294,16 @@ function taskTitle(taskId: number | null): string | null {
                         Add
                     </button>
                 </div>
-                <p v-if="taskForm.errors.title" class="text-xs text-red-500">{{ taskForm.errors.title }}</p>
+                <p v-if="taskForm.errors.title" class="text-xs text-red-500">
+                    {{ taskForm.errors.title }}
+                </p>
             </div>
 
             <!-- Task list -->
-            <p v-if="project.tasks.length === 0" class="text-sm text-muted-foreground">
+            <p
+                v-if="project.tasks.length === 0"
+                class="text-sm text-muted-foreground"
+            >
                 No tasks yet. Add one above.
             </p>
 
@@ -274,7 +314,16 @@ function taskTitle(taskId: number | null): string | null {
             >
                 <!-- Status toggle -->
                 <button
-                    @click="setStatus(t, t.status === 'done' ? 'todo' : t.status === 'todo' ? 'in_progress' : 'done')"
+                    @click="
+                        setStatus(
+                            t,
+                            t.status === 'done'
+                                ? 'todo'
+                                : t.status === 'todo'
+                                  ? 'in_progress'
+                                  : 'done',
+                        )
+                    "
                     class="shrink-0 transition-colors"
                     :class="statusStyle[t.status]"
                 >
@@ -285,11 +334,16 @@ function taskTitle(taskId: number | null): string | null {
                 <div class="flex-1 min-w-0">
                     <p
                         class="text-sm font-medium truncate"
-                        :class="{ 'line-through text-muted-foreground': t.status === 'done' }"
+                        :class="{
+                            'line-through text-muted-foreground':
+                                t.status === 'done',
+                        }"
                     >
                         {{ t.title }}
                     </p>
-                    <p class="text-xs text-muted-foreground">{{ formatDue(t.due_at) }}</p>
+                    <p class="text-xs text-muted-foreground">
+                        {{ formatDue(t.due_at) }}
+                    </p>
                 </div>
 
                 <!-- Importance badge -->
@@ -303,13 +357,28 @@ function taskTitle(taskId: number | null): string | null {
                 <!-- Status select -->
                 <select
                     :value="t.status"
-                    @change="setStatus(t, ($event.target as HTMLSelectElement).value as Task['status'])"
+                    @change="
+                        setStatus(
+                            t,
+                            ($event.target as HTMLSelectElement)
+                                .value as Task['status'],
+                        )
+                    "
                     class="shrink-0 rounded-lg border bg-card px-2 py-1 text-xs focus:outline-none focus:ring-2 focus:ring-primary"
                 >
                     <option value="todo">To do</option>
                     <option value="in_progress">In Progress</option>
                     <option value="done">Done</option>
                 </select>
+
+                <Link
+                    v-if="t.status !== 'done'"
+                    :href="`/focus/${t.id}`"
+                    class="shrink-0 text-muted-foreground hover:text-primary transition-colors"
+                    title="Focus on this task"
+                >
+                    <Target class="h-4 w-4" />
+                </Link>
 
                 <!-- Delete -->
                 <button
@@ -343,7 +412,11 @@ function taskTitle(taskId: number | null): string | null {
                         class="rounded-lg border bg-card px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
                     >
                         <option :value="null">Not linked to a task</option>
-                        <option v-for="t in project.tasks" :key="t.id" :value="t.id">
+                        <option
+                            v-for="t in project.tasks"
+                            :key="t.id"
+                            :value="t.id"
+                        >
                             {{ t.title }}
                         </option>
                     </select>
@@ -359,7 +432,10 @@ function taskTitle(taskId: number | null): string | null {
             </div>
 
             <!-- Note list -->
-            <p v-if="project.notes.length === 0" class="text-sm text-muted-foreground">
+            <p
+                v-if="project.notes.length === 0"
+                class="text-sm text-muted-foreground"
+            >
                 No notes yet.
             </p>
 
@@ -377,7 +453,10 @@ function taskTitle(taskId: number | null): string | null {
                         <Trash2 class="h-4 w-4" />
                     </button>
                 </div>
-                <p v-if="n.content" class="text-sm text-muted-foreground whitespace-pre-line">
+                <p
+                    v-if="n.content"
+                    class="text-sm text-muted-foreground whitespace-pre-line"
+                >
                     {{ n.content }}
                 </p>
                 <p v-if="taskTitle(n.task_id)" class="text-xs text-primary">
