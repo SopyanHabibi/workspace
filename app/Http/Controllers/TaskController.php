@@ -11,28 +11,27 @@ use Illuminate\Validation\Rule;
 class TaskController extends Controller
 {
     public function store(Request $request, Project $project)
-    {
-        Gate::authorize('update', $project);
+{
+    Gate::authorize('update', $project);
 
-        $data = $request->validate([
-            'title' => ['required', 'string', 'max:255'],
-            'description' => ['nullable', 'string'],
-            'importance' => ['required', 'integer', 'between:1,3'],
-            'due_at' => ['nullable', 'date'],
-        ]);
+    $data = $request->validate([
+        'title' => ['required', 'string', 'max:255'],
+        'description' => ['nullable', 'string'],
+        'importance' => ['required', 'integer', 'between:1,3'],
+        'due_at' => ['nullable', 'date'],
+    ]);
 
-        $project->tasks()->create($data);
-        $task = $project->tasks()->create($data);
+    $task = $project->tasks()->create($data);
 
-        $task->project->workspace->user->activityLogs()->create([
-            'action' => 'created',
-            'subject_type' => \App\Models\Task::class,
-            'subject_id' => $task->id,
-            'description' => "Membuat tugas \"{$task->title}\" di proyek \"{$task->project->name}\"",
-        ]);
+    $request->user()->activityLogs()->create([
+        'action' => 'created',
+        'subject_type' => Task::class,
+        'subject_id' => $task->id,
+        'description' => "Membuat tugas \"{$task->title}\" di proyek \"{$project->name}\"",
+    ]);
 
-        return back();
-    }
+    return back();
+}
 
     public function update(Request $request, Task $task)
     {
