@@ -22,6 +22,14 @@ class TaskController extends Controller
         ]);
 
         $project->tasks()->create($data);
+        $task = $project->tasks()->create($data);
+
+        $task->project->workspace->user->activityLogs()->create([
+            'action' => 'created',
+            'subject_type' => \App\Models\Task::class,
+            'subject_id' => $task->id,
+            'description' => "Membuat tugas \"{$task->title}\" di proyek \"{$task->project->name}\"",
+        ]);
 
         return back();
     }
@@ -44,25 +52,25 @@ class TaskController extends Controller
 
         $task->update($data);
 
-// Auto-update project status berdasarkan task
-$project = $task->project;
-$total = $project->tasks()->count();
-$done = $project->tasks()->where('status', 'done')->count();
+        // Auto-update project status berdasarkan task
+        $project = $task->project;
+        $total = $project->tasks()->count();
+        $done = $project->tasks()->where('status', 'done')->count();
 
-if ($total > 0 && $done === $total) {
-    $project->update(['status' => 'completed']);
-} elseif ($project->status === 'completed') {
-    $project->update(['status' => 'active']);
-}
+        if ($total > 0 && $done === $total) {
+            $project->update(['status' => 'completed']);
+        } elseif ($project->status === 'completed') {
+            $project->update(['status' => 'active']);
+        }
 
         if (isset($data['status']) && $data['status'] === 'done') {
-    $task->project->workspace->user->activityLogs()->create([
-        'action' => 'completed',
-        'subject_type' => \App\Models\Task::class,
-        'subject_id' => $task->id,
-        'description' => "Menyelesaikan tugas \"{$task->title}\"",
-    ]);
-}
+            $task->project->workspace->user->activityLogs()->create([
+                'action' => 'completed',
+                'subject_type' => \App\Models\Task::class,
+                'subject_id' => $task->id,
+                'description' => "Menyelesaikan tugas \"{$task->title}\"",
+            ]);
+        }
 
         return back();
     }

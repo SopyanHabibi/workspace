@@ -35,6 +35,14 @@ class NoteController extends Controller
         }
 
         $project->notes()->create($data);
+        $note = $project->notes()->create($data);
+
+        $project->workspace->user->activityLogs()->create([
+            'action' => 'created',
+            'subject_type' => \App\Models\Note::class,
+            'subject_id' => $note->id,
+            'description' => "Membuat catatan \"{$note->title}\"",
+        ]);
 
         return back();
     }
@@ -65,11 +73,11 @@ class NoteController extends Controller
     }
 
     public function destroy(Note $note)
-{
-    Gate::authorize('delete', $note);
+    {
+        Gate::authorize('delete', $note);
 
-    $note->delete();
+        $note->delete();
 
-    return redirect()->route('notes.index');
-}
+        return redirect()->route('notes.index');
+    }
 }

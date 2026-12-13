@@ -11,36 +11,36 @@ use Inertia\Inertia;
 class ProjectController extends Controller
 {
     public function index(Request $request)
-{
-    $statusFilter = $request->string('status')->toString() ?: null;
+    {
+        $statusFilter = $request->string('status')->toString() ?: null;
 
-    $projects = $request->user()->defaultWorkspace()->projects()
-        ->withCount([
-            'tasks',
-            'tasks as done_tasks_count' => fn ($q) => $q->where('status', 'done'),
-            'tasks as in_progress_count' => fn ($q) => $q->where('status', 'in_progress'),
-        ])
-        ->when($statusFilter, fn ($q) => $q->where('status', $statusFilter))
-        ->latest()
-        ->get();
+        $projects = $request->user()->defaultWorkspace()->projects()
+            ->withCount([
+                'tasks',
+                'tasks as done_tasks_count' => fn($q) => $q->where('status', 'done'),
+                'tasks as in_progress_count' => fn($q) => $q->where('status', 'in_progress'),
+            ])
+            ->when($statusFilter, fn($q) => $q->where('status', $statusFilter))
+            ->latest()
+            ->get();
 
-    $allProjects = $request->user()->defaultWorkspace()->projects()
-        ->withCount([
-            'tasks',
-            'tasks as done_tasks_count' => fn ($q) => $q->where('status', 'done'),
-        ])
-        ->get();
+        $allProjects = $request->user()->defaultWorkspace()->projects()
+            ->withCount([
+                'tasks',
+                'tasks as done_tasks_count' => fn($q) => $q->where('status', 'done'),
+            ])
+            ->get();
 
-    return Inertia::render('projects/Index', [
-        'projects' => $projects,
-        'statusFilter' => $statusFilter,
-        'stats' => [
-            'total' => $allProjects->count(),
-            'in_progress' => $allProjects->where('status', 'active')->count(),
-            'completed' => $allProjects->where('status', 'completed')->count(),
-        ],
-    ]);
-}
+        return Inertia::render('projects/Index', [
+            'projects' => $projects,
+            'statusFilter' => $statusFilter,
+            'stats' => [
+                'total' => $allProjects->count(),
+                'in_progress' => $allProjects->where('status', 'active')->count(),
+                'completed' => $allProjects->where('status', 'completed')->count(),
+            ],
+        ]);
+    }
 
     public function store(Request $request)
     {
@@ -50,22 +50,29 @@ class ProjectController extends Controller
             'due_date' => ['nullable', 'date'],
         ]);
 
-        $request->user()->defaultWorkspace()->projects()->create($data);
+        $project = $request->user()->defaultWorkspace()->projects()->create($data);
+
+        $request->user()->activityLogs()->create([
+            'action' => 'created',
+            'subject_type' => \App\Models\Project::class,
+            'subject_id' => $project->id,
+            'description' => "Membuat proyek \"{$project->name}\"",
+        ]);
 
         return to_route('projects.index');
     }
 
     public function show(Project $project)
-{
-    Gate::authorize('view', $project);
+    {
+        Gate::authorize('view', $project);
 
-    $project->load([
-        'tasks' => fn ($q) => $q->orderBy('due_at'),
-        'notes' => fn ($q) => $q->latest(),
-    ]);
+        $project->load([
+            'tasks' => fn($q) => $q->orderBy('due_at'),
+            'notes' => fn($q) => $q->latest(),
+        ]);
 
-    return Inertia::render('projects/Show', ['project' => $project]);
-}
+        return Inertia::render('projects/Show', ['project' => $project]);
+    }
 
     public function update(Request $request, Project $project)
     {
@@ -83,9 +90,16 @@ class ProjectController extends Controller
         return back();
     }
 
-    public function destroy(Project $project)
+    public function destroy(Request $request, Project $project)
     {
         Gate::authorize('delete', $project);
+
+        $request->user()->activityLogs()->create([
+            'action' => 'deleted',
+            'subject_type' => \App\Models\Project::class,
+            'subject_id' => $project->id,
+            'description' => "Menghapus proyek \"{$project->name}\"",
+        ]);
 
         $project->delete();
 
