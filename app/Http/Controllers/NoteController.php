@@ -20,32 +20,34 @@ class NoteController extends Controller
     }
 
     public function store(Request $request, Project $project)
-    {
-        Gate::authorize('update', $project);
+{
+    Gate::authorize('update', $project);
 
-        $data = $request->validate([
-            'title' => ['required', 'string', 'max:255'],
-            'content' => ['nullable', 'string'],
-            'type' => ['required', 'in:personal,project,task'],
-            'task_id' => ['nullable', 'exists:tasks,id'],
-        ]);
+    $data = $request->validate([
+        'title' => ['required', 'string', 'max:255'],
+        'content' => ['nullable', 'string'],
+        'type' => ['nullable', 'in:personal,project,task'],
+        'task_id' => ['nullable', 'exists:tasks,id'],
+    ]);
 
-        if (!empty($data['task_id']) && !$project->tasks()->whereKey($data['task_id'])->exists()) {
-            abort(422, 'Task tidak ditemukan di proyek ini.');
-        }
-
-        $project->notes()->create($data);
-        $note = $project->notes()->create($data);
-
-        $project->workspace->user->activityLogs()->create([
-            'action' => 'created',
-            'subject_type' => \App\Models\Note::class,
-            'subject_id' => $note->id,
-            'description' => "Membuat catatan \"{$note->title}\"",
-        ]);
-
-        return back();
+    if (! empty($data['task_id']) && ! $project->tasks()->whereKey($data['task_id'])->exists()) {
+        abort(422, 'Task tidak ditemukan di proyek ini.');
     }
+
+    // Dari halaman project: ada task = Task note, tidak ada = Project note
+    $data['type'] ??= empty($data['task_id']) ? 'project' : 'task';
+
+    $note = $project->notes()->create($data);
+
+    $project->workspace->user->activityLogs()->create([
+        'action' => 'created',
+        'subject_type' => \App\Models\Note::class,
+        'subject_id' => $note->id,
+        'description' => "Membuat catatan \"{$note->title}\"",
+    ]);
+
+    return back();
+}
 
     public function update(Request $request, Note $note)
     {
