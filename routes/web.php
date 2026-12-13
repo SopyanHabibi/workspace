@@ -10,6 +10,7 @@ use App\Http\Controllers\CalendarController;
 use App\Http\Controllers\DocumentController;
 use App\Http\Controllers\SearchController;
 use App\Http\Controllers\FocusController;
+use App\Http\Controllers\WorkInboxController;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
@@ -67,6 +68,10 @@ Route::middleware(['auth'])->group(function () {
     Route::post('focus/{task}/checklist', [FocusController::class, 'addItem'])->name('focus.checklist.add');
     Route::patch('checklist/{item}', [FocusController::class, 'toggleItem'])->name('focus.checklist.toggle');
     Route::delete('checklist/{item}', [FocusController::class, 'removeItem'])->name('focus.checklist.remove');
+
+    Route::resource('inbox', WorkInboxController::class)
+    ->parameters(['inbox' => 'workItem'])
+    ->only(['index', 'store', 'show', 'update', 'destroy']);
 });
 
 require __DIR__ . '/settings.php';
