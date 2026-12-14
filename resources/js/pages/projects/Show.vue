@@ -241,12 +241,13 @@ function waitingFor(t: Task): string {
         .join(", ");
 }
 
-function toggleDependency(task: Task, otherId: number) {
+function toggleDependency(task: Task, otherId: number, event: Event) {
+    const el = event.target as HTMLInputElement;
     const has = (task.dependencies ?? []).some((d) => d.id === otherId);
 
     const onError = (errors: Record<string, string>) => {
+        el.checked = has; // kembalikan ke kondisi yang sesuai data server
         alert(errors.depends_on_task_id ?? "Failed to update dependency.");
-        router.reload({ only: ["project"] }); // kembalikan tampilan checkbox
     };
 
     if (has) {
@@ -626,7 +627,7 @@ function toggleDependency(task: Task, otherId: number) {
                                             (d) => d.id === o.id,
                                         )
                                     "
-                                    @change="toggleDependency(t, o.id)"
+                                    @change="toggleDependency(t, o.id, $event)"
                                 />
                                 <span
                                     :class="{
