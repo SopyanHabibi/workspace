@@ -69,6 +69,7 @@ class ProjectController extends Controller
         $project->load([
             'tasks' => fn($q) => $q->orderBy('due_at'),
             'notes' => fn($q) => $q->latest(),
+            'stages',
         ]);
 
         return Inertia::render('projects/Show', ['project' => $project]);

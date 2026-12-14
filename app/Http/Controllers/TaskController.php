@@ -11,27 +11,31 @@ use Illuminate\Validation\Rule;
 class TaskController extends Controller
 {
     public function store(Request $request, Project $project)
-{
-    Gate::authorize('update', $project);
+    {
+        Gate::authorize('update', $project);
 
-    $data = $request->validate([
-        'title' => ['required', 'string', 'max:255'],
-        'description' => ['nullable', 'string'],
-        'importance' => ['required', 'integer', 'between:1,3'],
-        'due_at' => ['nullable', 'date'],
-    ]);
+        $data = $request->validate([
+            'title' => ['required', 'string', 'max:255'],
+            'description' => ['nullable', 'string'],
+            'importance' => ['required', 'integer', 'between:1,3'],
+            'due_at' => ['nullable', 'date'],
+            'stage_id' => ['nullable', 'integer', 'exists:workflow_stages,id'],
+        ]);
+        if (!empty($data['stage_id']) && !$project->stages()->whereKey($data['stage_id'])->exists()) {
+            abort(422, 'Tahapan tidak ditemukan di proyek ini.');
+        }
 
-    $task = $project->tasks()->create($data);
+        $task = $project->tasks()->create($data);
 
-    $request->user()->activityLogs()->create([
-        'action' => 'created',
-        'subject_type' => Task::class,
-        'subject_id' => $task->id,
-        'description' => "Membuat tugas \"{$task->title}\" di proyek \"{$project->name}\"",
-    ]);
+        $request->user()->activityLogs()->create([
+            'action' => 'created',
+            'subject_type' => Task::class,
+            'subject_id' => $task->id,
+            'description' => "Membuat tugas \"{$task->title}\" di proyek \"{$project->name}\"",
+        ]);
 
-    return back();
-}
+        return back();
+    }
 
     public function update(Request $request, Task $task)
     {
@@ -43,7 +47,12 @@ class TaskController extends Controller
             'status' => ['sometimes', Rule::in(['todo', 'in_progress', 'done'])],
             'importance' => ['sometimes', 'integer', 'between:1,3'],
             'due_at' => ['nullable', 'date'],
+            'stage_id' => ['sometimes', 'nullable', 'integer', 'exists:workflow_stages,id'],
         ]);
+
+        if (!empty($data['stage_id']) && !$task->project->stages()->whereKey($data['stage_id'])->exists()) {
+            abort(422, 'Tahapan tidak ditemukan di proyek ini.');
+        }
 
         if (isset($data['status'])) {
             $data['completed_at'] = $data['status'] === 'done' ? now() : null;
