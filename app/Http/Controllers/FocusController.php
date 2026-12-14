@@ -15,27 +15,31 @@ class FocusController extends Controller
     {
         Gate::authorize('update', $task);
 
+        if ($task->isBlocked()) {
+            return to_route('projects.show', $task->project_id);
+        }
+
         $task->load('project:id,name');
 
         return Inertia::render('focus/Show', [
             'task' => [
-                'id'          => $task->id,
-                'title'       => $task->title,
+                'id' => $task->id,
+                'title' => $task->title,
                 'description' => $task->description,
-                'status'      => $task->status,
-                'importance'  => $task->importance,
-                'due_at'      => $task->due_at,
-                'project_id'  => $task->project_id,
-                'project'     => $task->project->name,
+                'status' => $task->status,
+                'importance' => $task->importance,
+                'due_at' => $task->due_at,
+                'project_id' => $task->project_id,
+                'project' => $task->project->name,
             ],
-            'notes' => $task->notes()->latest()->get()->map(fn ($n) => [
-                'id'      => $n->id,
-                'title'   => $n->title,
+            'notes' => $task->notes()->latest()->get()->map(fn($n) => [
+                'id' => $n->id,
+                'title' => $n->title,
                 'content' => $n->content,
             ]),
-            'documents' => $task->documents()->latest()->get()->map(fn ($d) => [
-                'id'             => $d->id,
-                'original_name'  => $d->original_name,
+            'documents' => $task->documents()->latest()->get()->map(fn($d) => [
+                'id' => $d->id,
+                'original_name' => $d->original_name,
                 'size_formatted' => $d->size_formatted,
             ]),
             'checklist' => $task->checklistItems()->orderBy('id')->get(['id', 'title', 'is_done']),
@@ -58,10 +62,10 @@ class FocusController extends Controller
         ]);
 
         $request->user()->activityLogs()->create([
-            'action'       => 'focused',
+            'action' => 'focused',
             'subject_type' => Task::class,
-            'subject_id'   => $task->id,
-            'description'  => "Fokus {$data['minutes']} menit pada tugas \"{$task->title}\"",
+            'subject_id' => $task->id,
+            'description' => "Fokus {$data['minutes']} menit pada tugas \"{$task->title}\"",
         ]);
 
         return back();
@@ -84,7 +88,7 @@ class FocusController extends Controller
     {
         Gate::authorize('update', $item->task);
 
-        $item->update(['is_done' => ! $item->is_done]);
+        $item->update(['is_done' => !$item->is_done]);
 
         return back();
     }

@@ -12,6 +12,7 @@ use App\Http\Controllers\SearchController;
 use App\Http\Controllers\FocusController;
 use App\Http\Controllers\WorkInboxController;
 use App\Http\Controllers\StageController;
+use App\Http\Controllers\DependencyController;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
@@ -80,6 +81,9 @@ Route::middleware(['auth'])->group(function () {
     Route::post('projects/{project}/stages', [StageController::class, 'store'])->name('projects.stages.store');
     Route::patch('stages/{stage}', [StageController::class, 'update'])->name('stages.update');
     Route::delete('stages/{stage}', [StageController::class, 'destroy'])->name('stages.destroy');
+
+    Route::post('tasks/{task}/dependencies', [DependencyController::class, 'store'])->name('tasks.dependencies.store');
+Route::delete('tasks/{task}/dependencies/{dependency}', [DependencyController::class, 'destroy'])->name('tasks.dependencies.destroy');
 });
 
 require __DIR__ . '/settings.php';

@@ -22,6 +22,7 @@ interface Task {
     importance: number;
     due_at: string | null;
     stage_id: number | null;
+    dependencies: { id: number; title: string; status: string }[];
 }
 
 interface Note {
@@ -227,6 +228,42 @@ function moveTask(task: Task, value: string) {
 
 function doneCount(g: Group): number {
     return g.tasks.filter((t) => t.status === "done").length;
+}
+
+function isBlocked(t: Task): boolean {
+    return (t.dependencies ?? []).some((d) => d.status !== "done");
+}
+
+function waitingFor(t: Task): string {
+    return (t.dependencies ?? [])
+        .filter((d) => d.status !== "done")
+        .map((d) => d.title)
+        .join(", ");
+}
+
+function toggleDependency(task: Task, otherId: number) {
+    const has = (task.dependencies ?? []).some((d) => d.id === otherId);
+
+    const onError = (errors: Record<string, string>) => {
+        alert(errors.depends_on_task_id ?? "Failed to update dependency.");
+        router.reload({ only: ["project"] }); // kembalikan tampilan checkbox
+    };
+
+    if (has) {
+        router.delete(`/tasks/${task.id}/dependencies/${otherId}`, {
+            preserveScroll: true,
+            onError,
+        });
+    } else {
+        router.post(
+            `/tasks/${task.id}/dependencies`,
+            { depends_on_task_id: otherId },
+            {
+                preserveScroll: true,
+                onError,
+            },
+        );
+    }
 }
 </script>
 
@@ -450,96 +487,157 @@ function doneCount(g: Group): number {
                 <div
                     v-for="t in g.tasks"
                     :key="t.id"
-                    class="flex items-center gap-3 rounded-xl border bg-card p-4 transition-colors hover:border-primary/30"
+                    class="rounded-xl border bg-card transition-colors hover:border-primary/30"
                 >
-                    <button
-                        @click="
-                            setStatus(
-                                t,
-                                t.status === 'done'
-                                    ? 'todo'
-                                    : t.status === 'todo'
-                                      ? 'in_progress'
-                                      : 'done',
-                            )
-                        "
-                        class="shrink-0 transition-colors"
-                        :class="statusStyle[t.status]"
-                    >
-                        <component :is="statusIcon[t.status]" class="h-5 w-5" />
-                    </button>
-
-                    <div class="min-w-0 flex-1">
-                        <p
-                            class="truncate text-sm font-medium"
-                            :class="{
-                                'text-muted-foreground line-through':
-                                    t.status === 'done',
-                            }"
+                    <div class="flex items-center gap-3 p-4">
+                        <button
+                            @click="
+                                setStatus(
+                                    t,
+                                    t.status === 'done'
+                                        ? 'todo'
+                                        : t.status === 'todo'
+                                          ? 'in_progress'
+                                          : 'done',
+                                )
+                            "
+                            :disabled="isBlocked(t)"
+                            class="shrink-0 transition-colors disabled:cursor-not-allowed disabled:opacity-40"
+                            :class="statusStyle[t.status]"
+                            :title="
+                                isBlocked(t)
+                                    ? `Waiting for: ${waitingFor(t)}`
+                                    : ''
+                            "
                         >
-                            {{ t.title }}
-                        </p>
-                        <p class="text-xs text-muted-foreground">
-                            {{ formatDue(t.due_at) }}
-                        </p>
+                            <component
+                                :is="statusIcon[t.status]"
+                                class="h-5 w-5"
+                            />
+                        </button>
+
+                        <div class="min-w-0 flex-1">
+                            <p
+                                class="truncate text-sm font-medium"
+                                :class="{
+                                    'text-muted-foreground line-through':
+                                        t.status === 'done',
+                                }"
+                            >
+                                {{ t.title }}
+                            </p>
+                            <p class="text-xs text-muted-foreground">
+                                {{ formatDue(t.due_at) }}
+                                <span v-if="isBlocked(t)">
+                                    · Waiting for: {{ waitingFor(t) }}</span
+                                >
+                            </p>
+                        </div>
+
+                        <span
+                            v-if="isBlocked(t)"
+                            class="shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground"
+                        >
+                            Blocked
+                        </span>
+
+                        <span
+                            class="shrink-0 rounded-full px-2 py-0.5 text-xs font-medium"
+                            :class="importanceStyle[t.importance]"
+                        >
+                            {{ importanceLabel[t.importance] }}
+                        </span>
+
+                        <select
+                            v-if="stages.length"
+                            :value="t.stage_id ?? ''"
+                            @change="
+                                moveTask(
+                                    t,
+                                    ($event.target as HTMLSelectElement).value,
+                                )
+                            "
+                            class="shrink-0 rounded-lg border bg-card px-2 py-1 text-xs focus:outline-none focus:ring-2 focus:ring-primary"
+                            title="Move to stage"
+                        >
+                            <option value="">No stage</option>
+                            <option
+                                v-for="s in stages"
+                                :key="s.id"
+                                :value="s.id"
+                            >
+                                {{ s.name }}
+                            </option>
+                        </select>
+
+                        <select
+                            :value="t.status"
+                            :disabled="isBlocked(t)"
+                            @change="
+                                setStatus(
+                                    t,
+                                    ($event.target as HTMLSelectElement)
+                                        .value as Task['status'],
+                                )
+                            "
+                            class="shrink-0 rounded-lg border bg-card px-2 py-1 text-xs focus:outline-none focus:ring-2 focus:ring-primary disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                            <option value="todo">To do</option>
+                            <option value="in_progress">In Progress</option>
+                            <option value="done">Done</option>
+                        </select>
+
+                        <Link
+                            v-if="t.status !== 'done' && !isBlocked(t)"
+                            :href="`/focus/${t.id}`"
+                            class="shrink-0 text-muted-foreground transition-colors hover:text-primary"
+                            title="Focus on this task"
+                        >
+                            <Target class="h-4 w-4" />
+                        </Link>
+
+                        <button
+                            @click="removeTask(t)"
+                            class="shrink-0 text-muted-foreground transition-colors hover:text-red-400"
+                        >
+                            <Trash2 class="h-4 w-4" />
+                        </button>
                     </div>
 
-                    <span
-                        class="shrink-0 rounded-full px-2 py-0.5 text-xs font-medium"
-                        :class="importanceStyle[t.importance]"
+                    <details
+                        v-if="project.tasks.length > 1"
+                        class="border-t px-4 py-2 text-xs"
                     >
-                        {{ importanceLabel[t.importance] }}
-                    </span>
-
-                    <select
-                        v-if="stages.length"
-                        :value="t.stage_id ?? ''"
-                        @change="
-                            moveTask(
-                                t,
-                                ($event.target as HTMLSelectElement).value,
-                            )
-                        "
-                        class="shrink-0 rounded-lg border bg-card px-2 py-1 text-xs focus:outline-none focus:ring-2 focus:ring-primary"
-                        title="Move to stage"
-                    >
-                        <option value="">No stage</option>
-                        <option v-for="s in stages" :key="s.id" :value="s.id">
-                            {{ s.name }}
-                        </option>
-                    </select>
-
-                    <select
-                        :value="t.status"
-                        @change="
-                            setStatus(
-                                t,
-                                ($event.target as HTMLSelectElement)
-                                    .value as Task['status'],
-                            )
-                        "
-                        class="shrink-0 rounded-lg border bg-card px-2 py-1 text-xs focus:outline-none focus:ring-2 focus:ring-primary"
-                    >
-                        <option value="todo">To do</option>
-                        <option value="in_progress">In Progress</option>
-                        <option value="done">Done</option>
-                    </select>
-
-                    <Link
-                        v-if="t.status !== 'done'"
-                        :href="`/focus/${t.id}`"
-                        class="shrink-0 text-muted-foreground transition-colors hover:text-primary"
-                        title="Focus on this task"
-                    >
-                        <Target class="h-4 w-4" />
-                    </Link>
-
-                    <button
-                        @click="removeTask(t)"
-                        class="shrink-0 text-muted-foreground transition-colors hover:text-red-400"
-                    >
-                        <Trash2 class="h-4 w-4" />
-                    </button>
+                        <summary class="cursor-pointer text-muted-foreground">
+                            Depends on ({{ t.dependencies?.length ?? 0 }})
+                        </summary>
+                        <div class="mt-2 space-y-1">
+                            <label
+                                v-for="o in project.tasks.filter(
+                                    (x) => x.id !== t.id,
+                                )"
+                                :key="o.id"
+                                class="flex items-center gap-2"
+                            >
+                                <input
+                                    type="checkbox"
+                                    :checked="
+                                        (t.dependencies ?? []).some(
+                                            (d) => d.id === o.id,
+                                        )
+                                    "
+                                    @change="toggleDependency(t, o.id)"
+                                />
+                                <span
+                                    :class="{
+                                        'text-muted-foreground line-through':
+                                            o.status === 'done',
+                                    }"
+                                    >{{ o.title }}</span
+                                >
+                            </label>
+                        </div>
+                    </details>
                 </div>
             </div>
 

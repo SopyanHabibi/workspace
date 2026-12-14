@@ -20,11 +20,12 @@ class DashboardController extends Controller
             ->get();
 
         $upcomingTasks = $workspace->projects()
-            ->with('tasks')
+            ->with('tasks.dependencies')
             ->get()
             ->pluck('tasks')
             ->flatten()
             ->where('status', '!=', 'done')
+            ->reject(fn ($task) => $task->isBlocked())
             ->sortByDesc(fn($task) => TaskPriority::score($task))
             ->take(5)
             ->values()

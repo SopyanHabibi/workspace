@@ -19,7 +19,7 @@ class TaskListController extends Controller
                 if ($statusFilter) {
                     $q->where('status', $statusFilter);
                 }
-            }])
+            }, 'tasks.dependencies'])
             ->get()
             ->pluck('tasks')
             ->flatten()

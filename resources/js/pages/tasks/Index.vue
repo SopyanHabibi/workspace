@@ -9,7 +9,7 @@ interface TaskRow {
     due_at: string | null;
     project_id: number;
     project_name: string;
-    priority_level: 'overdue' | 'urgent' | 'soon' | 'normal' | 'done';
+    priority_level: 'overdue' | 'urgent' | 'soon' | 'normal' | 'done' | 'blocked';
 }
 
 defineProps<{ tasks: TaskRow[]; statusFilter: string | null }>();
@@ -22,6 +22,7 @@ const levelStyle: Record<TaskRow['priority_level'], string> = {
     soon: 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/40 dark:text-yellow-300',
     normal: 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300',
     done: 'bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-300',
+    blocked: 'bg-muted text-muted-foreground'
 };
 
 const levelLabel: Record<TaskRow['priority_level'], string> = {
@@ -30,6 +31,7 @@ const levelLabel: Record<TaskRow['priority_level'], string> = {
     soon: 'Segera',
     normal: 'Normal',
     done: 'Selesai',
+    blocked: 'Block'
 };
 
 function formatDue(value: string | null): string {
