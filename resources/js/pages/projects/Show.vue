@@ -11,6 +11,7 @@ import {
     Plus,
     Trash2,
     Target,
+    Pencil,
 } from "lucide-vue-next";
 import { computed, ref } from "vue";
 
@@ -20,6 +21,7 @@ interface Task {
     status: "todo" | "in_progress" | "done";
     importance: number;
     due_at: string | null;
+    stage_id: number | null;
 }
 
 interface Note {
@@ -38,6 +40,19 @@ interface Project {
     due_date: string | null;
     tasks: Task[];
     notes: Note[];
+    stages: Stage[];
+}
+
+interface Stage {
+    id: number;
+    name: string;
+    position: number;
+}
+
+interface Group {
+    id: number | null;
+    name: string;
+    tasks: Task[];
 }
 
 const props = defineProps<{ project: Project }>();
@@ -71,6 +86,7 @@ const taskForm = useForm({
     title: "",
     importance: 2,
     due_at: "",
+    stage_id: null as number | null,
 });
 
 const noteForm = useForm({
@@ -144,6 +160,73 @@ function formatDue(value: string | null): string {
 
 function taskTitle(taskId: number | null): string | null {
     return props.project.tasks.find((t) => t.id === taskId)?.title ?? null;
+}
+
+const stages = computed(() => props.project.stages ?? []);
+
+const groups = computed<Group[]>(() => {
+    if (stages.value.length === 0) {
+        return [{ id: null, name: "", tasks: props.project.tasks }];
+    }
+
+    const result: Group[] = stages.value.map((s) => ({
+        id: s.id,
+        name: s.name,
+        tasks: props.project.tasks.filter((t) => t.stage_id === s.id),
+    }));
+
+    const unassigned = props.project.tasks.filter(
+        (t) => !t.stage_id || !stages.value.some((s) => s.id === t.stage_id),
+    );
+
+    if (unassigned.length) {
+        result.push({ id: null, name: "No stage", tasks: unassigned });
+    }
+
+    return result;
+});
+
+const stageForm = useForm({ name: "" });
+
+function addStage() {
+    if (!stageForm.name.trim()) return;
+    stageForm.post(`/projects/${props.project.id}/stages`, {
+        preserveScroll: true,
+        onSuccess: () => stageForm.reset(),
+    });
+}
+
+function renameStage(g: Group) {
+    const name = window.prompt("Stage name", g.name);
+    if (name && name.trim() && name !== g.name) {
+        router.patch(
+            `/stages/${g.id}`,
+            { name: name.trim() },
+            { preserveScroll: true },
+        );
+    }
+}
+
+function removeStage(g: Group) {
+    if (
+        confirm(
+            `Delete stage "${g.name}"? Its tasks will be kept without a stage.`,
+        )
+    ) {
+        router.delete(`/stages/${g.id}`, { preserveScroll: true });
+    }
+}
+
+function moveTask(task: Task, value: string) {
+    router.patch(
+        `/tasks/${task.id}`,
+        { stage_id: value === "" ? null : Number(value) },
+        { preserveScroll: true },
+    );
+}
+
+function doneCount(g: Group): number {
+    return g.tasks.filter((t) => t.status === "done").length;
 }
 </script>
 
@@ -285,6 +368,16 @@ function taskTitle(taskId: number | null): string | null {
                         type="datetime-local"
                         class="rounded-lg border bg-card px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
                     />
+                    <select
+                        v-if="stages.length"
+                        v-model="taskForm.stage_id"
+                        class="rounded-lg border bg-card px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+                    >
+                        <option :value="null">No stage</option>
+                        <option v-for="s in stages" :key="s.id" :value="s.id">
+                            {{ s.name }}
+                        </option>
+                    </select>
                     <button
                         @click="addTask"
                         :disabled="taskForm.processing"
@@ -299,93 +392,171 @@ function taskTitle(taskId: number | null): string | null {
                 </p>
             </div>
 
-            <!-- Task list -->
+            <!-- Task list, dikelompokkan per tahapan -->
             <p
-                v-if="project.tasks.length === 0"
+                v-if="project.tasks.length === 0 && stages.length === 0"
                 class="text-sm text-muted-foreground"
             >
                 No tasks yet. Add one above.
             </p>
 
-            <div
-                v-for="t in project.tasks"
-                :key="t.id"
-                class="flex items-center gap-3 rounded-xl border bg-card p-4 hover:border-primary/30 transition-colors"
-            >
-                <!-- Status toggle -->
-                <button
-                    @click="
-                        setStatus(
-                            t,
-                            t.status === 'done'
-                                ? 'todo'
-                                : t.status === 'todo'
-                                  ? 'in_progress'
-                                  : 'done',
-                        )
-                    "
-                    class="shrink-0 transition-colors"
-                    :class="statusStyle[t.status]"
-                >
-                    <component :is="statusIcon[t.status]" class="h-5 w-5" />
-                </button>
-
-                <!-- Title & meta -->
-                <div class="flex-1 min-w-0">
-                    <p
-                        class="text-sm font-medium truncate"
-                        :class="{
-                            'line-through text-muted-foreground':
-                                t.status === 'done',
-                        }"
+            <div v-for="g in groups" :key="g.id ?? 'none'" class="space-y-2">
+                <div v-if="stages.length" class="space-y-1.5 pt-2">
+                    <div class="flex items-center justify-between">
+                        <div class="flex items-center gap-2">
+                            <h3 class="text-sm font-semibold">{{ g.name }}</h3>
+                            <span class="text-xs text-muted-foreground">
+                                {{ doneCount(g) }}/{{ g.tasks.length }} done
+                            </span>
+                        </div>
+                        <div v-if="g.id" class="flex items-center gap-1">
+                            <button
+                                @click="renameStage(g)"
+                                class="rounded p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground"
+                                title="Rename stage"
+                            >
+                                <Pencil class="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                                @click="removeStage(g)"
+                                class="rounded p-1.5 text-muted-foreground hover:text-red-400"
+                                title="Delete stage"
+                            >
+                                <Trash2 class="h-3.5 w-3.5" />
+                            </button>
+                        </div>
+                    </div>
+                    <div
+                        class="h-1 w-full overflow-hidden rounded-full bg-muted"
                     >
-                        {{ t.title }}
-                    </p>
-                    <p class="text-xs text-muted-foreground">
-                        {{ formatDue(t.due_at) }}
+                        <div
+                            class="h-full rounded-full bg-primary transition-all"
+                            :style="{
+                                width:
+                                    (g.tasks.length
+                                        ? (doneCount(g) / g.tasks.length) * 100
+                                        : 0) + '%',
+                            }"
+                        />
+                    </div>
+                    <p
+                        v-if="g.tasks.length === 0"
+                        class="text-xs text-muted-foreground"
+                    >
+                        No tasks in this stage yet.
                     </p>
                 </div>
 
-                <!-- Importance badge -->
-                <span
-                    class="shrink-0 rounded-full px-2 py-0.5 text-xs font-medium"
-                    :class="importanceStyle[t.importance]"
+                <div
+                    v-for="t in g.tasks"
+                    :key="t.id"
+                    class="flex items-center gap-3 rounded-xl border bg-card p-4 transition-colors hover:border-primary/30"
                 >
-                    {{ importanceLabel[t.importance] }}
-                </span>
+                    <button
+                        @click="
+                            setStatus(
+                                t,
+                                t.status === 'done'
+                                    ? 'todo'
+                                    : t.status === 'todo'
+                                      ? 'in_progress'
+                                      : 'done',
+                            )
+                        "
+                        class="shrink-0 transition-colors"
+                        :class="statusStyle[t.status]"
+                    >
+                        <component :is="statusIcon[t.status]" class="h-5 w-5" />
+                    </button>
 
-                <!-- Status select -->
-                <select
-                    :value="t.status"
-                    @change="
-                        setStatus(
-                            t,
-                            ($event.target as HTMLSelectElement)
-                                .value as Task['status'],
-                        )
-                    "
-                    class="shrink-0 rounded-lg border bg-card px-2 py-1 text-xs focus:outline-none focus:ring-2 focus:ring-primary"
-                >
-                    <option value="todo">To do</option>
-                    <option value="in_progress">In Progress</option>
-                    <option value="done">Done</option>
-                </select>
+                    <div class="min-w-0 flex-1">
+                        <p
+                            class="truncate text-sm font-medium"
+                            :class="{
+                                'text-muted-foreground line-through':
+                                    t.status === 'done',
+                            }"
+                        >
+                            {{ t.title }}
+                        </p>
+                        <p class="text-xs text-muted-foreground">
+                            {{ formatDue(t.due_at) }}
+                        </p>
+                    </div>
 
-                <Link
-                    v-if="t.status !== 'done'"
-                    :href="`/focus/${t.id}`"
-                    class="shrink-0 text-muted-foreground hover:text-primary transition-colors"
-                    title="Focus on this task"
-                >
-                    <Target class="h-4 w-4" />
-                </Link>
+                    <span
+                        class="shrink-0 rounded-full px-2 py-0.5 text-xs font-medium"
+                        :class="importanceStyle[t.importance]"
+                    >
+                        {{ importanceLabel[t.importance] }}
+                    </span>
 
-                <!-- Delete -->
+                    <select
+                        v-if="stages.length"
+                        :value="t.stage_id ?? ''"
+                        @change="
+                            moveTask(
+                                t,
+                                ($event.target as HTMLSelectElement).value,
+                            )
+                        "
+                        class="shrink-0 rounded-lg border bg-card px-2 py-1 text-xs focus:outline-none focus:ring-2 focus:ring-primary"
+                        title="Move to stage"
+                    >
+                        <option value="">No stage</option>
+                        <option v-for="s in stages" :key="s.id" :value="s.id">
+                            {{ s.name }}
+                        </option>
+                    </select>
+
+                    <select
+                        :value="t.status"
+                        @change="
+                            setStatus(
+                                t,
+                                ($event.target as HTMLSelectElement)
+                                    .value as Task['status'],
+                            )
+                        "
+                        class="shrink-0 rounded-lg border bg-card px-2 py-1 text-xs focus:outline-none focus:ring-2 focus:ring-primary"
+                    >
+                        <option value="todo">To do</option>
+                        <option value="in_progress">In Progress</option>
+                        <option value="done">Done</option>
+                    </select>
+
+                    <Link
+                        v-if="t.status !== 'done'"
+                        :href="`/focus/${t.id}`"
+                        class="shrink-0 text-muted-foreground transition-colors hover:text-primary"
+                        title="Focus on this task"
+                    >
+                        <Target class="h-4 w-4" />
+                    </Link>
+
+                    <button
+                        @click="removeTask(t)"
+                        class="shrink-0 text-muted-foreground transition-colors hover:text-red-400"
+                    >
+                        <Trash2 class="h-4 w-4" />
+                    </button>
+                </div>
+            </div>
+
+            <!-- Tambah tahapan -->
+            <div class="flex gap-2 pt-2">
+                <input
+                    v-model="stageForm.name"
+                    placeholder="New stage name (e.g. Design, Testing)"
+                    class="flex-1 rounded-lg border bg-transparent px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+                    @keydown.enter="addStage"
+                />
                 <button
-                    @click="removeTask(t)"
-                    class="shrink-0 text-muted-foreground hover:text-red-400 transition-colors"
+                    @click="addStage"
+                    class="flex items-center gap-1.5 rounded-lg border px-3 py-2 text-sm hover:bg-accent"
                 >
-                    <Trash2 class="h-4 w-4" />
+                    <Plus class="h-4 w-4" />
+                    Add stage
                 </button>
             </div>
         </div>

@@ -9,7 +9,7 @@ class Task extends Model
 {
     /** @use HasFactory<\Database\Factories\TaskFactory> */
     use HasFactory;
-    protected $fillable = ['project_id', 'title', 'description', 'status', 'importance', 'due_at', 'completed_at'];
+    protected $fillable = ['project_id', 'stage_id', 'title', 'description', 'status', 'importance', 'due_at', 'completed_at'];
     protected $casts = ['due_at' => 'datetime', 'completed_at' => 'datetime'];
 
     public function project()
