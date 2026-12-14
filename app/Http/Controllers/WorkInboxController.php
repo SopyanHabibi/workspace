@@ -3,8 +3,11 @@
 namespace App\Http\Controllers;
 
 use App\Models\WorkItem;
+use App\Services\Planning\PlanValidator;
+use App\Services\Planning\ProjectGenerator;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 
 class WorkInboxController extends Controller
@@ -67,5 +70,85 @@ class WorkInboxController extends Controller
         $workItem->delete();
 
         return to_route('inbox.index');
+    }
+
+    public function savePlan(Request $request, WorkItem $workItem)
+    {
+        Gate::authorize('update', $workItem);
+
+        if ($workItem->status === 'converted') {
+            throw ValidationException::withMessages([
+                'plan' => 'Pekerjaan ini sudah dijadikan project.',
+            ]);
+        }
+
+        $validated = $request->validate($this->planRules(), [], $this->planAttributes());
+
+        $problems = PlanValidator::problems($validated['plan']);
+
+        if ($problems) {
+            throw ValidationException::withMessages([
+                'plan' => implode(' ', $problems),
+            ]);
+        }
+
+        $workItem->update([
+            'plan'   => $validated['plan'],
+            'status' => 'planned',
+        ]);
+
+        return back();
+    }
+
+    public function generate(WorkItem $workItem, ProjectGenerator $generator)
+    {
+        Gate::authorize('update', $workItem);
+
+        if ($workItem->status !== 'planned' || empty($workItem->plan)) {
+            throw ValidationException::withMessages([
+                'plan' => 'Simpan rancangan project terlebih dahulu.',
+            ]);
+        }
+
+        $problems = PlanValidator::problems($workItem->plan);
+
+        if ($problems) {
+            throw ValidationException::withMessages([
+                'plan' => implode(' ', $problems),
+            ]);
+        }
+
+        $project = $generator->generate($workItem);
+
+        return to_route('projects.show', $project);
+    }
+
+    private function planRules(): array
+    {
+        return [
+            'plan' => ['required', 'array'],
+            'plan.project.name' => ['required', 'string', 'max:255'],
+            'plan.project.description' => ['nullable', 'string', 'max:2000'],
+            'plan.stages' => ['required', 'array', 'min:1', 'max:15'],
+            'plan.stages.*.name' => ['required', 'string', 'max:255'],
+            'plan.stages.*.tasks' => ['present', 'array', 'max:50'],
+            'plan.stages.*.tasks.*.key' => ['required', 'string', 'max:50'],
+            'plan.stages.*.tasks.*.title' => ['required', 'string', 'max:255'],
+            'plan.stages.*.tasks.*.importance' => ['required', 'integer', 'between:1,3'],
+            'plan.stages.*.tasks.*.due_date' => ['nullable', 'date'],
+            'plan.stages.*.tasks.*.depends_on' => ['present', 'array'],
+            'plan.stages.*.tasks.*.depends_on.*' => ['string', 'max:50'],
+        ];
+    }
+
+    private function planAttributes(): array
+    {
+        return [
+            'plan.project.name' => 'nama project',
+            'plan.stages' => 'tahapan',
+            'plan.stages.*.name' => 'nama tahapan',
+            'plan.stages.*.tasks.*.title' => 'judul task',
+            'plan.stages.*.tasks.*.due_date' => 'tanggal deadline task',
+        ];
     }
 }

@@ -70,8 +70,11 @@ Route::middleware(['auth'])->group(function () {
     Route::delete('checklist/{item}', [FocusController::class, 'removeItem'])->name('focus.checklist.remove');
 
     Route::resource('inbox', WorkInboxController::class)
-    ->parameters(['inbox' => 'workItem'])
-    ->only(['index', 'store', 'show', 'update', 'destroy']);
+        ->parameters(['inbox' => 'workItem'])
+        ->only(['index', 'store', 'show', 'update', 'destroy']);
+
+    Route::put('inbox/{workItem}/plan', [WorkInboxController::class, 'savePlan'])->name('inbox.plan');
+    Route::post('inbox/{workItem}/generate', [WorkInboxController::class, 'generate'])->name('inbox.generate');
 });
 
 require __DIR__ . '/settings.php';
