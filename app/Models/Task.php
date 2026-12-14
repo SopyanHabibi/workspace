@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
 
 class Task extends Model
 {
@@ -51,7 +52,48 @@ class Task extends Model
 
     public function isBlocked(): bool
     {
+        if ($this->relationLoaded('dependencies')) {
+            return $this->dependencies->contains(fn($d) => $d->status !== 'done');
+        }
+
         return $this->dependencies()->where('status', '!=', 'done')->exists();
+    }
+
+    /**
+     * True kalau menambahkan "$taskId bergantung pada $dependsOnId" akan membuat lingkaran,
+     * yaitu $dependsOnId sudah (langsung atau tidak langsung) bergantung pada $taskId.
+     */
+    public static function wouldCreateCycle(int $taskId, int $dependsOnId): bool
+    {
+        if ($taskId === $dependsOnId) {
+            return true;
+        }
+
+        $stack = [$dependsOnId];
+        $seen = [];
+
+        while ($stack) {
+            $current = array_pop($stack);
+
+            if ($current === $taskId) {
+                return true;
+            }
+
+            if (isset($seen[$current])) {
+                continue;
+            }
+
+            $seen[$current] = true;
+
+            $next = DB::table('task_dependencies')
+                ->where('task_id', $current)
+                ->pluck('depends_on_task_id')
+                ->all();
+
+            array_push($stack, ...$next);
+        }
+
+        return false;
     }
 }
 

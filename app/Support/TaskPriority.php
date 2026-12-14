@@ -16,7 +16,11 @@ class TaskPriority
             return -1;
         }
 
-        if (! $task->due_at) {
+        if ($task->isBlocked()) {
+            return 0; // di bawah semua task yang siap dikerjakan, di atas yang sudah selesai
+        }
+
+        if (!$task->due_at) {
             return $task->importance;
         }
 
@@ -38,7 +42,11 @@ class TaskPriority
             return 'done';
         }
 
-        if (! $task->due_at) {
+        if ($task->isBlocked()) {
+            return 'blocked';
+        }
+
+        if (!$task->due_at) {
             return $task->importance >= 3 ? 'soon' : 'normal';
         }
 

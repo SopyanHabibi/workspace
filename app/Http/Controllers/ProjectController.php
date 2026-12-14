@@ -67,7 +67,9 @@ class ProjectController extends Controller
         Gate::authorize('view', $project);
 
         $project->load([
-            'tasks' => fn($q) => $q->orderBy('due_at'),
+            'tasks' => fn($q) => $q->orderBy('due_at')->with([
+                'dependencies' => fn($d) => $d->select('tasks.id', 'tasks.title', 'tasks.status'),
+            ]),
             'notes' => fn($q) => $q->latest(),
             'stages',
         ]);

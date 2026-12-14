@@ -7,6 +7,7 @@ use App\Models\Task;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class TaskController extends Controller
 {
@@ -54,8 +55,10 @@ class TaskController extends Controller
             abort(422, 'Tahapan tidak ditemukan di proyek ini.');
         }
 
-        if (isset($data['status'])) {
-            $data['completed_at'] = $data['status'] === 'done' ? now() : null;
+        if (isset($data['status']) && $data['status'] !== 'todo' && $task->isBlocked()) {
+            throw ValidationException::withMessages([
+                'status' => 'Task ini masih menunggu task lain selesai.',
+            ]);
         }
 
         $task->update($data);
