@@ -107,7 +107,7 @@ TXT;
                                     'properties' => [
                                         'key' => ['type' => 'string', 'description' => 'Unique short id, e.g. t1'],
                                         'title' => ['type' => 'string'],
-                                        'importance' => ['type' => 'integer', 'enum' => [1, 2, 3]],
+                                        'importance' => ['type' => 'integer', 'description' => '1 = low, 2 = medium, 3 = high'],
                                         'due_date' => ['type' => 'string', 'description' => 'YYYY-MM-DD'],
                                         'depends_on' => ['type' => 'array', 'items' => ['type' => 'string']],
                                     ],

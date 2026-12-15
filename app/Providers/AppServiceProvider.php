@@ -17,7 +17,9 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        $this->app->bind(PlannerProvider::class, AiProvider::class);
+        $this->app->bind(PlannerProvider::class, fn() => match (config('services.ai.provider')) {
+            default => new AiProvider(),
+        });
     }
 
     /**
