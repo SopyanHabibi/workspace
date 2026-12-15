@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
-import { ArrowDown, ArrowLeft, ArrowUp, FolderKanban, Plus, Rocket, Trash2 } from 'lucide-vue-next';
-import { computed } from 'vue';
+import { ArrowDown, ArrowLeft, ArrowUp, FolderKanban, Plus, Rocket, Trash2, Sparkles } from 'lucide-vue-next';
+import { computed, ref } from 'vue';
 
 interface PlanTask {
     key: string;
@@ -158,6 +158,34 @@ function generate() {
         router.post(`/inbox/${props.item.id}/generate`);
     }
 }
+
+const aiLoading = ref(false);
+const aiError = ref('');
+
+function generateWithAi() {
+    if ((props.item.plan || planForm.isDirty) && !confirm('This replaces the current plan with a new AI draft. Continue?')) {
+        return;
+    }
+
+    aiLoading.value = true;
+    aiError.value = '';
+
+    router.post(`/inbox/${props.item.id}/ai-plan`, {}, {
+        preserveScroll: true,
+        preserveState: true,
+        onSuccess: () => {
+            planForm.plan = initialPlan();
+            planForm.defaults();
+            planForm.clearErrors();
+        },
+        onError: (errors: Record<string, string>) => {
+            aiError.value = errors.plan ?? 'Failed to generate a plan.';
+        },
+        onFinish: () => {
+            aiLoading.value = false;
+        },
+    });
+}
 </script>
 
 <template>
@@ -237,11 +265,33 @@ function generate() {
 
         <!-- Plan editor -->
         <div v-if="item.status !== 'converted'" class="space-y-4">
-            <div>
-                <h2 class="text-lg font-semibold">Project plan</h2>
-                <p class="text-xs text-muted-foreground">
-                    Break this work into stages and tasks. You review everything here before the project is created.
-                </p>
+            <div class="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                    <h2 class="text-lg font-semibold">Project plan</h2>
+                    <p class="text-xs text-muted-foreground">
+                        Break this work into stages and tasks yourself, or let AI draft it from your brief.
+                        Nothing is created until you review the plan and click "Create project".
+                    </p>
+                </div>
+                <button
+                    @click="generateWithAi"
+                    :disabled="aiLoading"
+                    class="flex items-center gap-2 rounded-lg border border-primary/40 bg-primary/10 px-4 py-2 text-sm font-medium text-primary hover:bg-primary/20 disabled:opacity-60"
+                >
+                    <Sparkles class="h-4 w-4" :class="{ 'animate-pulse': aiLoading }" />
+                    {{ aiLoading ? 'Generating...' : 'Generate with AI' }}
+                </button>
+            </div>
+
+            <p class="text-xs text-muted-foreground">
+                The title, brief, and deadline are sent to the AI provider to draft the plan.
+            </p>
+
+            <div
+                v-if="aiError"
+                class="rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-400"
+            >
+                {{ aiError }}
             </div>
 
             <div class="space-y-3 rounded-xl border bg-card p-5">
