@@ -5,6 +5,9 @@ namespace App\Http\Controllers;
 use App\Models\WorkItem;
 use App\Services\Planning\PlanValidator;
 use App\Services\Planning\ProjectGenerator;
+use App\Services\Ai\AiException;
+use App\Services\Ai\AiPlanner;
+use App\Services\Planning\PlanRules;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
@@ -82,8 +85,7 @@ class WorkInboxController extends Controller
             ]);
         }
 
-        $validated = $request->validate($this->planRules(), [], $this->planAttributes());
-
+        $validated = $request->validate(PlanRules::rules(), [], PlanRules::attributes());
         $problems = PlanValidator::problems($validated['plan']);
 
         if ($problems) {
@@ -93,7 +95,7 @@ class WorkInboxController extends Controller
         }
 
         $workItem->update([
-            'plan'   => $validated['plan'],
+            'plan' => $validated['plan'],
             'status' => 'planned',
         ]);
 
@@ -123,32 +125,65 @@ class WorkInboxController extends Controller
         return to_route('projects.show', $project);
     }
 
-    private function planRules(): array
+    public function aiPlan(Request $request, WorkItem $workItem, AiPlanner $planner)
     {
-        return [
-            'plan' => ['required', 'array'],
-            'plan.project.name' => ['required', 'string', 'max:255'],
-            'plan.project.description' => ['nullable', 'string', 'max:2000'],
-            'plan.stages' => ['required', 'array', 'min:1', 'max:15'],
-            'plan.stages.*.name' => ['required', 'string', 'max:255'],
-            'plan.stages.*.tasks' => ['present', 'array', 'max:50'],
-            'plan.stages.*.tasks.*.key' => ['required', 'string', 'max:50'],
-            'plan.stages.*.tasks.*.title' => ['required', 'string', 'max:255'],
-            'plan.stages.*.tasks.*.importance' => ['required', 'integer', 'between:1,3'],
-            'plan.stages.*.tasks.*.due_date' => ['nullable', 'date'],
-            'plan.stages.*.tasks.*.depends_on' => ['present', 'array'],
-            'plan.stages.*.tasks.*.depends_on.*' => ['string', 'max:50'],
-        ];
+        Gate::authorize('update', $workItem);
+
+        if ($workItem->status === 'converted') {
+            throw ValidationException::withMessages([
+                'plan' => 'Pekerjaan ini sudah dijadikan project.',
+            ]);
+        }
+
+        try {
+            $result = $planner->plan($workItem);
+        } catch (AiException $e) {
+            throw ValidationException::withMessages(['plan' => $e->getMessage()]);
+        }
+
+        $workItem->update([
+            'plan' => $result['plan'],
+            'status' => 'planned',
+        ]);
+
+        $tokens = ($result['usage']['input_tokens'] ?? 0) + ($result['usage']['output_tokens'] ?? 0);
+
+        $request->user()->activityLogs()->create([
+            'action' => 'ai_planned',
+            'subject_type' => WorkItem::class,
+            'subject_id' => $workItem->id,
+            'description' => "Menyusun rancangan \"{$workItem->title}\" dengan AI ({$tokens} token)",
+        ]);
+
+        return back();
     }
 
-    private function planAttributes(): array
-    {
-        return [
-            'plan.project.name' => 'nama project',
-            'plan.stages' => 'tahapan',
-            'plan.stages.*.name' => 'nama tahapan',
-            'plan.stages.*.tasks.*.title' => 'judul task',
-            'plan.stages.*.tasks.*.due_date' => 'tanggal deadline task',
-        ];
-    }
+    // private function planRules(): array
+    // {
+    //     return [
+    //         'plan' => ['required', 'array'],
+    //         'plan.project.name' => ['required', 'string', 'max:255'],
+    //         'plan.project.description' => ['nullable', 'string', 'max:2000'],
+    //         'plan.stages' => ['required', 'array', 'min:1', 'max:15'],
+    //         'plan.stages.*.name' => ['required', 'string', 'max:255'],
+    //         'plan.stages.*.tasks' => ['present', 'array', 'max:50'],
+    //         'plan.stages.*.tasks.*.key' => ['required', 'string', 'max:50'],
+    //         'plan.stages.*.tasks.*.title' => ['required', 'string', 'max:255'],
+    //         'plan.stages.*.tasks.*.importance' => ['required', 'integer', 'between:1,3'],
+    //         'plan.stages.*.tasks.*.due_date' => ['nullable', 'date'],
+    //         'plan.stages.*.tasks.*.depends_on' => ['present', 'array'],
+    //         'plan.stages.*.tasks.*.depends_on.*' => ['string', 'max:50'],
+    //     ];
+    // }
+
+    // private function planAttributes(): array
+    // {
+    //     return [
+    //         'plan.project.name' => 'nama project',
+    //         'plan.stages' => 'tahapan',
+    //         'plan.stages.*.name' => 'nama tahapan',
+    //         'plan.stages.*.tasks.*.title' => 'judul task',
+    //         'plan.stages.*.tasks.*.due_date' => 'tanggal deadline task',
+    //     ];
+    // }
 }

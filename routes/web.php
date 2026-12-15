@@ -83,7 +83,11 @@ Route::middleware(['auth'])->group(function () {
     Route::delete('stages/{stage}', [StageController::class, 'destroy'])->name('stages.destroy');
 
     Route::post('tasks/{task}/dependencies', [DependencyController::class, 'store'])->name('tasks.dependencies.store');
-Route::delete('tasks/{task}/dependencies/{dependency}', [DependencyController::class, 'destroy'])->name('tasks.dependencies.destroy');
+    Route::delete('tasks/{task}/dependencies/{dependency}', [DependencyController::class, 'destroy'])->name('tasks.dependencies.destroy');
+
+    Route::post('inbox/{workItem}/ai-plan', [WorkInboxController::class, 'aiPlan'])
+    ->middleware('throttle:6,1')
+    ->name('inbox.ai-plan');
 });
 
 require __DIR__ . '/settings.php';
