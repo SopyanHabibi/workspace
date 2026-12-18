@@ -2,8 +2,10 @@
 
 namespace App\Providers;
 
-use App\Services\Ai\AiProvider;
+use App\Services\Ai\AnthropicProvider;
+use App\Services\Ai\GeminiProvider;
 use App\Services\Ai\PlannerProvider;
+use App\Services\Ai\ChatProvider;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
@@ -16,11 +18,15 @@ class AppServiceProvider extends ServiceProvider
      * Register any application services.
      */
     public function register(): void
-    {
-        $this->app->bind(PlannerProvider::class, fn() => match (config('services.ai.provider')) {
-            default => new AiProvider(),
-        });
-    }
+{
+    $provider = fn () => match (config('services.ai.provider')) {
+        'anthropic' => new AnthropicProvider(),
+        default => new GeminiProvider(),
+    };
+
+    $this->app->bind(PlannerProvider::class, $provider);
+    $this->app->bind(ChatProvider::class, $provider);
+}
 
     /**
      * Bootstrap any application services.

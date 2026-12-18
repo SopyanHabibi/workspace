@@ -5,13 +5,16 @@ namespace App\Http\Controllers;
 use App\Models\FocusSession;
 use App\Models\Task;
 use App\Models\TaskChecklistItem;
+use App\Models\TaskDraft;
+use App\Models\AiMessage;
+use App\Services\Ai\ProjectAssistant;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 
 class FocusController extends Controller
 {
-    public function show(Task $task)
+    public function show(Request $request, Task $task)
     {
         Gate::authorize('update', $task);
 
@@ -44,6 +47,39 @@ class FocusController extends Controller
             ]),
             'checklist' => $task->checklistItems()->orderBy('id')->get(['id', 'title', 'is_done']),
             'focusMinutes' => (int) FocusSession::where('task_id', $task->id)->sum('minutes'),
+            'messages' => AiMessage::with('proposal')
+                ->where('user_id', $request->user()->id)
+                ->where('project_id', $task->project_id)
+                ->latest('id')
+                ->take(40)
+                ->get()
+                ->reverse()
+                ->values()
+                ->map(fn($m) => [
+                    'id' => $m->id,
+                    'role' => $m->role,
+                    'content' => $m->content,
+                    'proposal' => $m->proposal ? [
+                        'id' => $m->proposal->id,
+                        'summary' => $m->proposal->summary,
+                        'status' => $m->proposal->status,
+                        'tasks' => $m->proposal->tasks,
+                    ] : null,
+                ]),
+            'drafts' => TaskDraft::with('task:id,title')
+                ->where('project_id', $task->project_id)
+                ->latest('id')
+                ->take(30)
+                ->get()
+                ->map(fn($d) => [
+                    'id' => $d->id,
+                    'task_id' => $d->task_id,
+                    'task_title' => $d->task?->title,
+                    'status' => $d->status,
+                    'content' => $d->content,
+                    'error' => $d->error,
+                ]),
+            'aiEnabled' => ProjectAssistant::enabled(),
         ]);
     }
 
