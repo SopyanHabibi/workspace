@@ -1,11 +1,9 @@
 <script setup lang="ts">
-import { Head, Link } from '@inertiajs/vue3';
-import { ref, onMounted } from 'vue';
+import { Head, Link, router } from '@inertiajs/vue3';
+import { onBeforeUnmount, onMounted, ref, type Directive } from 'vue';
 
-// Simulasi state loading untuk preview UI (ganti jadi false setelah data/gambar siap)
 const isLoading = ref(true);
-
-// FAQ Accordion state
+const isNavigating = ref(false);
 const openFaqIndex = ref<number | null>(0);
 
 const faqs = [
@@ -31,30 +29,90 @@ const toggleFaq = (index: number) => {
     openFaqIndex.value = openFaqIndex.value === index ? null : index;
 };
 
+let observer: IntersectionObserver | null = null;
+
+const vReveal: Directive<HTMLElement, number | undefined> = {
+    mounted(el, binding) {
+        const delayMs = binding.value ?? 0;
+        el.style.setProperty('--stagger-delay', `${delayMs}ms`);
+        el.classList.add('reveal-item');
+
+        if (!observer) {
+            observer = new IntersectionObserver(
+                (entries) => {
+                    for (const entry of entries) {
+                        if (entry.isIntersecting) {
+                            entry.target.classList.add('is-visible');
+                            observer?.unobserve(entry.target);
+                        }
+                    }
+                },
+                { threshold: 0.14, rootMargin: '0px 0px -40px 0px' },
+            );
+        }
+
+        observer.observe(el);
+    },
+    unmounted(el) {
+        observer?.unobserve(el);
+    },
+};
+
+const unsubStart = router.on('start', (event) => {
+    const targetUrl = event.detail.visit.url;
+    if (targetUrl.pathname === window.location.pathname && targetUrl.hash) {
+        return;
+    }
+    isNavigating.value = true;
+});
+
+const unsubFinish = router.on('finish', () => {
+    isNavigating.value = false;
+});
+
+const unsubError = router.on('error', () => {
+    isNavigating.value = false;
+});
+
+let loadingTimer: number | undefined;
+
 onMounted(() => {
-    // Memberikan efek skeleton shimmer sejenak saat halaman dimuat
-    setTimeout(() => {
+    loadingTimer = window.setTimeout(() => {
         isLoading.value = false;
-    }, 900);
+    }, 850);
+});
+
+onBeforeUnmount(() => {
+    window.clearTimeout(loadingTimer);
+    observer?.disconnect();
+    unsubStart();
+    unsubFinish();
+    unsubError();
 });
 </script>
 
 <template>
     <Head title="StudySync — Kelola perkuliahan dengan presisi dan ketenangan" />
 
-    <div class="min-h-screen bg-[#FBF8F1] text-[#111D35] antialiased selection:bg-[#D4A843]/30 selection:text-[#0F1F42]">
+    <!-- Top Page Transition Bar -->
+    <div
+        v-if="isNavigating"
+        class="fixed inset-x-0 top-0 z-[60] h-0.5 overflow-hidden bg-[#0F1F42]/40"
+    >
+        <div class="skeleton-shimmer h-full w-full"></div>
+    </div>
+
+    <div class="initial-load-enter min-h-screen bg-[#FBF8F1] text-[#111D35] antialiased selection:bg-[#D4A843]/30 selection:text-[#0F1F42]">
         <!-- NAVBAR -->
         <header class="sticky top-0 z-50 border-b border-white/10 bg-[#0B1730]/95 backdrop-blur-md">
             <div class="mx-auto flex h-16 max-w-7xl items-center justify-between px-6">
-                <!-- Logo -->
-                <Link href="/" class="flex items-center gap-2.5 group">
+                <Link href="/" class="group flex items-center gap-2.5">
                     <div class="flex h-8 w-8 items-center justify-center rounded-md border border-[#D4A843]/70 bg-[#142548] text-sm font-bold text-[#D4A843] transition-transform duration-300 group-hover:scale-105">
                         S
                     </div>
                     <span class="text-base font-semibold tracking-tight text-white">StudySync</span>
                 </Link>
 
-                <!-- Nav Links -->
                 <nav class="hidden items-center gap-8 text-sm text-slate-300 md:flex">
                     <a href="#fitur" class="transition-colors duration-200 hover:text-white">Fitur</a>
                     <a href="#alur-kerja" class="transition-colors duration-200 hover:text-white">Alur kerja</a>
@@ -62,7 +120,6 @@ onMounted(() => {
                     <a href="#kontak" class="transition-colors duration-200 hover:text-white">Kontak</a>
                 </nav>
 
-                <!-- Auth Actions -->
                 <div class="flex items-center gap-4">
                     <Link
                         href="/login"
@@ -82,29 +139,37 @@ onMounted(() => {
 
         <!-- HERO SECTION -->
         <section class="relative overflow-hidden bg-[#0F1F42] pb-28 pt-16 text-white lg:pb-36 lg:pt-24">
-            <!-- Subtle Grid Background -->
             <div
                 class="pointer-events-none absolute inset-0 opacity-[0.07]"
                 style="background-image: linear-gradient(to right, #ffffff 1px, transparent 1px), linear-gradient(to bottom, #ffffff 1px, transparent 1px); background-size: 48px 48px;"
             ></div>
 
             <div class="relative mx-auto grid max-w-7xl items-center gap-12 px-6 lg:grid-cols-12">
-                <!-- Left Copy -->
+                <!-- Left Copy (Staggered Initial Load) -->
                 <div class="lg:col-span-5">
-                    <div class="mb-6 flex items-center gap-3 text-xs font-semibold uppercase tracking-[0.2em] text-[#D4A843]">
+                    <div
+                        v-reveal="0"
+                        class="mb-6 flex items-center gap-3 text-xs font-semibold uppercase tracking-[0.2em] text-[#D4A843]"
+                    >
                         <span class="h-[1px] w-6 bg-[#D4A843]"></span>
                         Platform Manajemen Studi
                     </div>
 
-                    <h1 class="font-serif text-4xl font-semibold leading-[1.12] tracking-tight text-white sm:text-5xl lg:text-[54px]">
+                    <h1
+                        v-reveal="90"
+                        class="font-serif text-4xl font-semibold leading-[1.12] tracking-tight text-white sm:text-5xl lg:text-[54px]"
+                    >
                         Kelola perkuliahan dengan presisi dan ketenangan.
                     </h1>
 
-                    <p class="mt-6 max-w-lg text-base leading-relaxed text-slate-300">
+                    <p
+                        v-reveal="180"
+                        class="mt-6 max-w-lg text-base leading-relaxed text-slate-300"
+                    >
                         StudySync menyatukan jadwal, tugas, catatan, dan project dalam satu ruang kerja yang terstruktur, sehingga setiap deadline selalu terpantau.
                     </p>
 
-                    <div class="mt-8 flex flex-wrap items-center gap-4">
+                    <div v-reveal="270" class="mt-8 flex flex-wrap items-center gap-4">
                         <Link
                             href="/register"
                             class="group relative inline-flex items-center justify-center overflow-hidden rounded-md bg-[#D4A843] px-6 py-3 text-sm font-semibold text-[#0F1F42] transition-all duration-300 hover:-translate-y-0.5 hover:bg-[#E0B756] hover:shadow-xl hover:shadow-[#D4A843]/25 active:translate-y-0 active:scale-95"
@@ -119,7 +184,7 @@ onMounted(() => {
                         </a>
                     </div>
 
-                    <div class="mt-8 flex flex-wrap items-center gap-6 text-xs text-slate-300">
+                    <div v-reveal="340" class="mt-8 flex flex-wrap items-center gap-6 text-xs text-slate-300">
                         <div class="flex items-center gap-2">
                             <span class="flex h-4 w-4 items-center justify-center rounded-full border border-[#D4A843] text-[10px] text-[#D4A843]">✓</span>
                             Gratis untuk mahasiswa
@@ -132,9 +197,8 @@ onMounted(() => {
                 </div>
 
                 <!-- Right Mockup Preview -->
-                <div class="relative lg:col-span-7">
+                <div v-reveal="160" class="relative lg:col-span-7">
                     <div class="rounded-xl border border-white/15 bg-white p-2 shadow-2xl shadow-black/40 transition-transform duration-500 hover:-translate-y-1">
-                        <!-- Skeleton Shimmer saat loading -->
                         <div v-if="isLoading" class="h-[360px] w-full rounded-lg p-5 sm:h-[420px]">
                             <div class="mb-6 flex items-center justify-between">
                                 <div class="skeleton-shimmer h-6 w-44 rounded"></div>
@@ -145,10 +209,8 @@ onMounted(() => {
                             </div>
                         </div>
 
-                        <!-- Real Calendar Preview UI -->
                         <div v-else class="overflow-hidden rounded-lg border border-slate-100 bg-white text-slate-800">
                             <div class="flex">
-                                <!-- Mini Sidebar -->
                                 <div class="hidden w-36 border-r border-slate-100 bg-slate-50/80 p-3 sm:block">
                                     <div class="mb-5 flex items-center gap-1.5 text-[11px] font-bold text-[#0F1F42]">
                                         <span class="flex h-5 w-5 items-center justify-center rounded bg-[#0F1F42] text-[10px] text-[#D4A843]">S</span>
@@ -161,7 +223,6 @@ onMounted(() => {
                                         <div class="rounded px-2.5 py-1.5 text-slate-500">Project</div>
                                     </div>
                                 </div>
-                                <!-- Mini Calendar Grid -->
                                 <div class="flex-1 p-4 sm:p-5">
                                     <div class="mb-4 flex items-center justify-between">
                                         <div>
@@ -195,7 +256,6 @@ onMounted(() => {
                         </div>
                     </div>
 
-                    <!-- Floating Deadline Badge -->
                     <div class="absolute -bottom-5 -left-4 hidden rounded-lg border border-slate-200/80 bg-white px-4 py-3 text-slate-800 shadow-xl transition-transform duration-300 hover:-translate-y-1 sm:block">
                         <p class="text-[10px] font-medium uppercase tracking-wider text-slate-400">Deadline terdekat</p>
                         <p class="mt-0.5 text-sm font-bold text-[#0F1F42]">Analisis Data Penjualan</p>
@@ -205,10 +265,10 @@ onMounted(() => {
             </div>
         </section>
 
-        <!-- FLOATING HIGHLIGHT BAR -->
+        <!-- FLOATING HIGHLIGHT BAR (Staggered) -->
         <section class="relative z-10 mx-auto -mt-12 max-w-6xl px-6">
             <div class="grid divide-y divide-slate-200/80 rounded-xl border border-slate-200/80 bg-white shadow-lg shadow-slate-900/5 sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-4 lg:divide-x">
-                <div class="group flex items-center gap-3.5 p-5 transition-colors duration-200 hover:bg-[#FBF8F1]/60">
+                <div v-reveal="0" class="group flex items-center gap-3.5 p-5 transition-colors duration-200 hover:bg-[#FBF8F1]/60">
                     <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[#D4A843]/30 bg-[#D4A843]/10 text-[#B88B28] transition-transform duration-300 group-hover:scale-110">
                         📅
                     </div>
@@ -217,7 +277,7 @@ onMounted(() => {
                         <p class="text-xs text-slate-500">Bulan dan pekan</p>
                     </div>
                 </div>
-                <div class="group flex items-center gap-3.5 p-5 transition-colors duration-200 hover:bg-[#FBF8F1]/60">
+                <div v-reveal="90" class="group flex items-center gap-3.5 p-5 transition-colors duration-200 hover:bg-[#FBF8F1]/60">
                     <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[#D4A843]/30 bg-[#D4A843]/10 text-[#B88B28] transition-transform duration-300 group-hover:scale-110">
                         🔄
                     </div>
@@ -226,7 +286,7 @@ onMounted(() => {
                         <p class="text-xs text-slate-500">Task, event, notes</p>
                     </div>
                 </div>
-                <div class="group flex items-center gap-3.5 p-5 transition-colors duration-200 hover:bg-[#FBF8F1]/60">
+                <div v-reveal="180" class="group flex items-center gap-3.5 p-5 transition-colors duration-200 hover:bg-[#FBF8F1]/60">
                     <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[#D4A843]/30 bg-[#D4A843]/10 text-[#B88B28] transition-transform duration-300 group-hover:scale-110">
                         📄
                     </div>
@@ -235,7 +295,7 @@ onMounted(() => {
                         <p class="text-xs text-slate-500">Folder bertingkat</p>
                     </div>
                 </div>
-                <div class="group flex items-center gap-3.5 p-5 transition-colors duration-200 hover:bg-[#FBF8F1]/60">
+                <div v-reveal="270" class="group flex items-center gap-3.5 p-5 transition-colors duration-200 hover:bg-[#FBF8F1]/60">
                     <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[#D4A843]/30 bg-[#D4A843]/10 text-[#B88B28] transition-transform duration-300 group-hover:scale-110">
                         🔔
                     </div>
@@ -249,7 +309,7 @@ onMounted(() => {
 
         <!-- FITUR SECTION -->
         <section id="fitur" class="mx-auto max-w-6xl px-6 py-24">
-            <div class="mb-16">
+            <div v-reveal="0" class="mb-16">
                 <div class="mb-3 flex items-center gap-3 text-xs font-semibold uppercase tracking-[0.2em] text-[#B88B28]">
                     <span class="h-[1px] w-6 bg-[#B88B28]"></span>
                     Fitur
@@ -264,7 +324,7 @@ onMounted(() => {
 
             <!-- Feature 01 -->
             <div class="grid items-center gap-12 lg:grid-cols-12">
-                <div class="lg:col-span-5">
+                <div v-reveal="0" class="lg:col-span-5">
                     <span class="text-sm font-semibold text-[#D4A843]">01</span>
                     <h3 class="mt-2 font-serif text-2xl font-semibold text-[#0F1F42] sm:text-3xl">
                         Kalender dan task terpadu
@@ -288,7 +348,7 @@ onMounted(() => {
                     </ul>
                 </div>
 
-                <div class="lg:col-span-7">
+                <div v-reveal="140" class="lg:col-span-7">
                     <div class="group rounded-xl border border-slate-200/80 bg-white p-5 shadow-md shadow-slate-900/5 transition-all duration-300 hover:-translate-y-1.5 hover:border-[#D4A843]/50 hover:shadow-xl">
                         <div v-if="isLoading" class="space-y-3 py-4">
                             <div class="skeleton-shimmer h-5 w-1/3 rounded"></div>
@@ -328,7 +388,7 @@ onMounted(() => {
 
             <!-- Feature 02 -->
             <div class="mt-24 grid items-center gap-12 lg:grid-cols-12">
-                <div class="order-2 lg:order-1 lg:col-span-7">
+                <div v-reveal="0" class="order-2 lg:order-1 lg:col-span-7">
                     <div class="group rounded-xl border border-slate-200/80 bg-white p-5 shadow-md shadow-slate-900/5 transition-all duration-300 hover:-translate-y-1.5 hover:border-[#D4A843]/50 hover:shadow-xl">
                         <div v-if="isLoading" class="space-y-4 py-4">
                             <div class="skeleton-shimmer h-6 w-1/2 rounded"></div>
@@ -369,7 +429,7 @@ onMounted(() => {
                     </div>
                 </div>
 
-                <div class="order-1 lg:order-2 lg:col-span-5">
+                <div v-reveal="140" class="order-1 lg:order-2 lg:col-span-5">
                     <span class="text-sm font-semibold text-[#D4A843]">02</span>
                     <h3 class="mt-2 font-serif text-2xl font-semibold text-[#0F1F42] sm:text-3xl">
                         Project dengan progres terukur
@@ -394,9 +454,9 @@ onMounted(() => {
                 </div>
             </div>
 
-            <!-- 3 Mini Feature Cards -->
+            <!-- 3 Mini Feature Cards (Staggered) -->
             <div class="mt-20 grid gap-6 md:grid-cols-3">
-                <div class="group rounded-xl border border-slate-200/80 bg-white p-6 shadow-sm transition-all duration-300 hover:-translate-y-1.5 hover:border-[#D4A843]/60 hover:shadow-lg hover:shadow-[#0F1F42]/5">
+                <div v-reveal="0" class="group rounded-xl border border-slate-200/80 bg-white p-6 shadow-sm transition-all duration-300 hover:-translate-y-1.5 hover:border-[#D4A843]/60 hover:shadow-lg hover:shadow-[#0F1F42]/5">
                     <div class="mb-4 flex h-10 w-10 items-center justify-center rounded-lg border border-[#D4A843]/30 bg-[#D4A843]/10 text-[#B88B28] transition-transform duration-300 group-hover:scale-110">
                         📄
                     </div>
@@ -406,7 +466,7 @@ onMounted(() => {
                     </p>
                 </div>
 
-                <div class="group rounded-xl border border-slate-200/80 bg-white p-6 shadow-sm transition-all duration-300 hover:-translate-y-1.5 hover:border-[#D4A843]/60 hover:shadow-lg hover:shadow-[#0F1F42]/5">
+                <div v-reveal="120" class="group rounded-xl border border-slate-200/80 bg-white p-6 shadow-sm transition-all duration-300 hover:-translate-y-1.5 hover:border-[#D4A843]/60 hover:shadow-lg hover:shadow-[#0F1F42]/5">
                     <div class="mb-4 flex h-10 w-10 items-center justify-center rounded-lg border border-[#D4A843]/30 bg-[#D4A843]/10 text-[#B88B28] transition-transform duration-300 group-hover:scale-110">
                         🔄
                     </div>
@@ -416,7 +476,7 @@ onMounted(() => {
                     </p>
                 </div>
 
-                <div class="group rounded-xl border border-slate-200/80 bg-white p-6 shadow-sm transition-all duration-300 hover:-translate-y-1.5 hover:border-[#D4A843]/60 hover:shadow-lg hover:shadow-[#0F1F42]/5">
+                <div v-reveal="240" class="group rounded-xl border border-slate-200/80 bg-white p-6 shadow-sm transition-all duration-300 hover:-translate-y-1.5 hover:border-[#D4A843]/60 hover:shadow-lg hover:shadow-[#0F1F42]/5">
                     <div class="mb-4 flex h-10 w-10 items-center justify-center rounded-lg border border-[#D4A843]/30 bg-[#D4A843]/10 text-[#B88B28] transition-transform duration-300 group-hover:scale-110">
                         🔔
                     </div>
@@ -428,10 +488,10 @@ onMounted(() => {
             </div>
         </section>
 
-        <!-- ALUR KERJA SECTION -->
+        <!-- ALUR KERJA SECTION (Staggered) -->
         <section id="alur-kerja" class="bg-[#0F1F42] py-24 text-white">
             <div class="mx-auto max-w-6xl px-6">
-                <div class="mb-14">
+                <div v-reveal="0" class="mb-14">
                     <div class="mb-3 flex items-center gap-3 text-xs font-semibold uppercase tracking-[0.2em] text-[#D4A843]">
                         <span class="h-[1px] w-6 bg-[#D4A843]"></span>
                         Alur Kerja
@@ -442,7 +502,7 @@ onMounted(() => {
                 </div>
 
                 <div class="grid gap-10 md:grid-cols-3">
-                    <div class="group relative">
+                    <div v-reveal="0" class="group relative">
                         <div class="mb-5 flex items-center gap-4">
                             <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[#D4A843]/70 font-serif text-sm font-semibold text-[#D4A843] transition-colors duration-300 group-hover:bg-[#D4A843] group-hover:text-[#0F1F42]">
                                 01
@@ -455,7 +515,7 @@ onMounted(() => {
                         </p>
                     </div>
 
-                    <div class="group relative">
+                    <div v-reveal="130" class="group relative">
                         <div class="mb-5 flex items-center gap-4">
                             <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[#D4A843]/70 font-serif text-sm font-semibold text-[#D4A843] transition-colors duration-300 group-hover:bg-[#D4A843] group-hover:text-[#0F1F42]">
                                 02
@@ -468,7 +528,7 @@ onMounted(() => {
                         </p>
                     </div>
 
-                    <div class="group relative">
+                    <div v-reveal="260" class="group relative">
                         <div class="mb-5 flex items-center gap-4">
                             <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[#D4A843]/70 font-serif text-sm font-semibold text-[#D4A843] transition-colors duration-300 group-hover:bg-[#D4A843] group-hover:text-[#0F1F42]">
                                 03
@@ -486,7 +546,7 @@ onMounted(() => {
         <!-- FAQ SECTION -->
         <section id="pertanyaan" class="mx-auto max-w-6xl px-6 py-24">
             <div class="grid gap-12 lg:grid-cols-12">
-                <div class="lg:col-span-5">
+                <div v-reveal="0" class="lg:col-span-5">
                     <div class="mb-3 flex items-center gap-3 text-xs font-semibold uppercase tracking-[0.2em] text-[#B88B28]">
                         <span class="h-[1px] w-6 bg-[#B88B28]"></span>
                         Pertanyaan Umum
@@ -497,7 +557,12 @@ onMounted(() => {
                 </div>
 
                 <div class="divide-y divide-slate-200 border-t border-slate-200 lg:col-span-7">
-                    <div v-for="(faq, index) in faqs" :key="index" class="py-5">
+                    <div
+                        v-for="(faq, index) in faqs"
+                        :key="index"
+                        v-reveal="index * 80"
+                        class="py-5"
+                    >
                         <button
                             type="button"
                             @click="toggleFaq(index)"
@@ -525,7 +590,7 @@ onMounted(() => {
                 class="pointer-events-none absolute inset-0 opacity-[0.06]"
                 style="background-image: linear-gradient(to right, #ffffff 1px, transparent 1px), linear-gradient(to bottom, #ffffff 1px, transparent 1px); background-size: 48px 48px;"
             ></div>
-            <div class="relative mx-auto max-w-2xl px-6">
+            <div v-reveal="0" class="relative mx-auto max-w-2xl px-6">
                 <h2 class="font-serif text-3xl font-semibold sm:text-4xl">
                     Mulai mengatur studimu hari ini.
                 </h2>
