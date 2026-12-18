@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AiWorkController;
 use App\Http\Controllers\ProjectController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\TaskController;
@@ -95,6 +96,12 @@ Route::middleware(['auth'])->group(function () {
         ->name('projects.assistant.store');
     Route::delete('projects/{project}/assistant', [ProjectAssistantController::class, 'destroy'])
         ->name('projects.assistant.destroy');
+
+    Route::post('proposals/{proposal}/approve', [AiWorkController::class, 'approve'])->name('proposals.approve');
+    Route::post('proposals/{proposal}/dismiss', [AiWorkController::class, 'dismiss'])->name('proposals.dismiss');
+    Route::post('drafts/{draft}/retry', [AiWorkController::class, 'retryDraft'])->name('drafts.retry');
+    Route::post('drafts/{draft}/note', [AiWorkController::class, 'draftToNote'])->name('drafts.note');
+    Route::delete('drafts/{draft}', [AiWorkController::class, 'destroyDraft'])->name('drafts.destroy');
 });
 
 require __DIR__ . '/settings.php';

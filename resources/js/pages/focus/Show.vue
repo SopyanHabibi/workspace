@@ -14,6 +14,7 @@ import {
 } from 'lucide-vue-next';
 import { computed, onUnmounted, ref } from 'vue';
 import FocusAssistant from '@/components/FocusAssistant.vue';
+import FocusDrafts from '@/components/FocusDrafts.vue';
 
 interface FocusTask {
     id: number;
@@ -48,6 +49,16 @@ interface ChatMessage {
     id: number;
     role: 'user' | 'assistant';
     content: string;
+    proposal: any | null;
+}
+
+interface DraftItem {
+    id: number;
+    task_id: number;
+    task_title: string | null;
+    status: 'queued' | 'generating' | 'ready' | 'failed';
+    content: string | null;
+    error: string | null;
 }
 
 const props = defineProps<{
@@ -58,13 +69,16 @@ const props = defineProps<{
     documents: DocItem[];
     checklist: ChecklistItem[];
     focusMinutes: number;
+    drafts: DraftItem[];
 }>();
 
 const FOCUS_SECONDS = 25 * 60;
 const BREAK_SECONDS = 5 * 60;
 
 const mode = ref<'focus' | 'break'>('focus');
-const tab = ref<'context' | 'assistant'>('context');
+const tab = ref<'context' | 'assistant' | 'drafts'>('context');
+const readyDrafts = computed(() => props.drafts.filter((d) => d.status === 'ready').length);
+const activeDrafts = computed(() => props.drafts.some((d) => d.status === 'queued' || d.status === 'generating'));
 const remaining = ref(FOCUS_SECONDS);
 const running = ref(false);
 const sessions = ref(0);
@@ -195,6 +209,7 @@ onUnmounted(() => {
     <div class="fixed inset-0 z-50 overflow-y-auto bg-background">
         <!-- Exit -->
         <button
+            type="button"
             @click="exit"
             class="absolute right-6 top-6 flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm text-muted-foreground hover:bg-accent hover:text-foreground"
         >
@@ -239,6 +254,7 @@ onUnmounted(() => {
 
                 <div class="flex flex-wrap items-center justify-center gap-3">
                     <button
+                        type="button"
                         @click="toggle"
                         class="flex items-center gap-2 rounded-lg bg-primary px-6 py-2.5 text-sm font-medium text-primary-foreground hover:bg-primary/90"
                     >
@@ -248,6 +264,7 @@ onUnmounted(() => {
                     </button>
 
                     <button
+                        type="button"
                         @click="reset"
                         class="flex items-center gap-2 rounded-lg border px-4 py-2.5 text-sm hover:bg-accent"
                     >
@@ -256,6 +273,7 @@ onUnmounted(() => {
                     </button>
 
                     <button
+                        type="button"
                         @click="markDone"
                         class="flex items-center gap-2 rounded-lg border border-green-500/40 px-4 py-2.5 text-sm text-green-400 hover:bg-green-500/10"
                     >
@@ -265,22 +283,22 @@ onUnmounted(() => {
                 </div>
             </div>
 
-            <!-- Kanan: tab konteks & assistant -->
+            <!-- Kanan: tab konteks, assistant & drafts -->
             <div class="space-y-4 lg:col-span-2">
                 <div class="flex gap-1 rounded-lg border bg-card p-1">
                     <button
-                        @click="tab = 'context'"
-                        class="flex-1 rounded-md px-3 py-1.5 text-sm transition-colors"
-                        :class="tab === 'context' ? 'bg-primary font-medium text-primary-foreground' : 'text-muted-foreground hover:text-foreground'"
+                        v-for="t in (['context', 'assistant', 'drafts'] as const)"
+                        :key="t"
+                        type="button"
+                        @click="tab = t"
+                        class="flex flex-1 items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-sm capitalize transition-colors"
+                        :class="tab === t ? 'bg-primary font-medium text-primary-foreground' : 'text-muted-foreground hover:text-foreground'"
                     >
-                        Context
-                    </button>
-                    <button
-                        @click="tab = 'assistant'"
-                        class="flex-1 rounded-md px-3 py-1.5 text-sm transition-colors"
-                        :class="tab === 'assistant' ? 'bg-primary font-medium text-primary-foreground' : 'text-muted-foreground hover:text-foreground'"
-                    >
-                        Assistant
+                        {{ t }}
+                        <span v-if="t === 'drafts' && readyDrafts" class="rounded-full bg-green-500/20 px-1.5 text-xs text-green-400">
+                            {{ readyDrafts }}
+                        </span>
+                        <span v-if="t === 'drafts' && activeDrafts" class="h-1.5 w-1.5 animate-pulse rounded-full bg-primary" />
                     </button>
                 </div>
 
@@ -300,7 +318,7 @@ onUnmounted(() => {
 
                         <ul class="space-y-1.5">
                             <li v-for="c in checklist" :key="c.id" class="group flex items-center gap-2">
-                                <button @click="toggleItem(c)" class="shrink-0">
+                                <button type="button" @click="toggleItem(c)" class="shrink-0">
                                     <CheckCircle2 v-if="c.is_done" class="h-4 w-4 text-green-500" />
                                     <Circle v-else class="h-4 w-4 text-muted-foreground" />
                                 </button>
@@ -311,6 +329,7 @@ onUnmounted(() => {
                                     {{ c.title }}
                                 </span>
                                 <button
+                                    type="button"
                                     @click="removeItem(c)"
                                     class="shrink-0 text-muted-foreground opacity-0 transition-opacity hover:text-red-400 group-hover:opacity-100"
                                 >
@@ -327,6 +346,7 @@ onUnmounted(() => {
                                 @keydown.enter="addItem"
                             />
                             <button
+                                type="button"
                                 @click="addItem"
                                 class="flex items-center rounded-lg bg-primary px-3 text-primary-foreground hover:bg-primary/90"
                             >
@@ -386,7 +406,10 @@ onUnmounted(() => {
                     :task-id="task.id"
                     :messages="messages"
                     :enabled="aiEnabled"
+                    @approved="tab = 'drafts'"
                 />
+
+                <FocusDrafts v-show="tab === 'drafts'" :drafts="drafts" />
             </div>
         </div>
     </div>

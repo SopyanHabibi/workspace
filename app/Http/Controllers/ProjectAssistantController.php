@@ -22,7 +22,7 @@ class ProjectAssistantController extends Controller
         ]);
 
         // Task fokus hanya dipakai kalau memang milik project ini
-        $task = ! empty($data['task_id']) ? $project->tasks()->find($data['task_id']) : null;
+        $task = !empty($data['task_id']) ? $project->tasks()->find($data['task_id']) : null;
 
         $history = AiMessage::where('user_id', $request->user()->id)
             ->where('project_id', $project->id)
@@ -39,6 +39,10 @@ class ProjectAssistantController extends Controller
         }
 
         // Disimpan berpasangan setelah AI berhasil menjawab
+        $proposal = $result['proposal']
+            ? $assistant->createProposal($project, $request->user()->id, $result['proposal'])
+            : null;
+
         AiMessage::create([
             'user_id' => $request->user()->id,
             'project_id' => $project->id,
@@ -53,6 +57,7 @@ class ProjectAssistantController extends Controller
             'task_id' => $task?->id,
             'role' => 'assistant',
             'content' => $result['text'],
+            'proposal_id' => $proposal?->id,
         ]);
 
         return back();

@@ -66,7 +66,7 @@ class AnthropicProvider implements PlannerProvider, ChatProvider
         throw new AiException('AI tidak mengembalikan rancangan yang dapat dibaca. Coba generate ulang.');
     }
 
-    public function chat(string $system, array $messages): array
+    public function chat(string $system, array $messages, ?array $schema = null): array
     {
         $key = config('services.anthropic.key');
 
@@ -74,31 +74,57 @@ class AnthropicProvider implements PlannerProvider, ChatProvider
             throw new AiException('ANTHROPIC_API_KEY belum diatur di file .env.');
         }
 
+        $body = [
+            'model' => config('services.anthropic.model'),
+            'max_tokens' => 4000,
+            'system' => $system,
+            'messages' => $messages,
+        ];
+
+        if ($schema) {
+            $body['tools'] = [
+                [
+                    'name' => 'respond',
+                    'description' => 'Submit the structured response.',
+                    'input_schema' => $schema,
+                ]
+            ];
+            $body['tool_choice'] = ['type' => 'tool', 'name' => 'respond'];
+        }
+
         try {
             $response = Http::withHeaders([
                 'x-api-key' => $key,
                 'anthropic-version' => '2023-06-01',
-            ])
-                ->timeout(90)
-                ->post('https://api.anthropic.com/v1/messages', [
-                    'model' => config('services.anthropic.model'),
-                    'max_tokens' => 2000,
-                    'system' => $system,
-                    'messages' => $messages,
-                ]);
+            ])->timeout(90)->post('https://api.anthropic.com/v1/messages', $body);
         } catch (ConnectionException $e) {
-            throw new AiException('Tidak dapat terhubung ke layanan AI. Periksa koneksi internet lalu coba lagi.');
+            throw new AiException('Tidak dapat terhubung ke layanan AI. Periksa koneksi internet lalu coba lagi.', retryable: true);
         }
 
         if ($response->failed()) {
-            throw new AiException('Layanan AI mengembalikan error (kode ' . $response->status() . '). Periksa API key, model, dan kredit akun.');
+            $status = $response->status();
+
+            throw new AiException(
+                'Layanan AI mengembalikan error (kode ' . $status . '). Periksa API key, model, dan kredit akun.',
+                retryable: $status === 429 || $status >= 500,
+            );
         }
 
-        $text = collect($response->json('content', []))
-            ->where('type', 'text')
-            ->pluck('text')
-            ->implode('');
+        $blocks = collect($response->json('content', []));
 
-        return ['text' => $text, 'usage' => $response->json('usage', [])];
+        if ($schema) {
+            $tool = $blocks->firstWhere('type', 'tool_use');
+
+            if (!$tool) {
+                throw new AiException('AI tidak mengembalikan jawaban yang dapat dibaca.');
+            }
+
+            return ['text' => json_encode($tool['input']), 'usage' => $response->json('usage', [])];
+        }
+
+        return [
+            'text' => $blocks->where('type', 'text')->pluck('text')->implode(''),
+            'usage' => $response->json('usage', []),
+        ];
     }
 }

@@ -2,6 +2,7 @@
 
 namespace App\Services\Ai;
 
+use App\Models\AiWorkProposal;
 use App\Models\Project;
 use App\Models\Task;
 use Illuminate\Support\Collection;
@@ -9,7 +10,9 @@ use Illuminate\Support\Str;
 
 class ProjectAssistant
 {
-    public function __construct(private ChatProvider $provider) {}
+    public function __construct(private ChatProvider $provider)
+    {
+    }
 
     public static function enabled(): bool
     {
@@ -23,10 +26,14 @@ class ProjectAssistant
      * @param  Collection<int, \App\Models\AiMessage>  $history
      * @return array{text: string, usage: array}
      */
+    /**
+     * @param  Collection<int, \App\Models\AiMessage>  $history
+     * @return array{text: string, proposal: array|null, usage: array}
+     */
     public function reply(Project $project, ?Task $focus, Collection $history, string $userMessage): array
     {
         $messages = $history
-            ->map(fn ($m) => ['role' => $m->role, 'content' => $m->content])
+            ->map(fn($m) => ['role' => $m->role, 'content' => $m->content])
             ->all();
 
         // Percakapan harus dimulai dari pesan pengguna
@@ -36,7 +43,105 @@ class ProjectAssistant
 
         $messages[] = ['role' => 'user', 'content' => $userMessage];
 
-        return $this->provider->chat($this->systemPrompt($project, $focus), $messages);
+        $result = $this->provider->chat($this->systemPrompt($project, $focus), $messages, $this->schema());
+
+        $json = trim(preg_replace('/^```(?:json)?\s*|\s*```$/', '', trim($result['text'])));
+        $data = json_decode($json, true);
+
+        if (is_array($data) && is_string($data['reply'] ?? null) && trim($data['reply']) !== '') {
+            return [
+                'text' => $data['reply'],
+                'proposal' => is_array($data['work_proposal'] ?? null) ? $data['work_proposal'] : null,
+                'usage' => $result['usage'],
+            ];
+        }
+
+        // Kalau model tidak mengikuti format, pakai teksnya apa adanya tanpa usulan
+        return ['text' => $result['text'], 'proposal' => null, 'usage' => $result['usage']];
+    }
+
+    /**
+     * Menyaring usulan dari AI. ID yang tidak ada di project, task yang sudah selesai,
+     * dan duplikat dibuang. Mengembalikan null kalau tidak ada yang bisa dikerjakan.
+     */
+    public function createProposal(Project $project, int $userId, array $raw): ?AiWorkProposal
+    {
+        $maxDrafts = 8;
+        $tasks = $project->tasks()->get()->keyBy('id');
+        $items = [];
+        $seen = [];
+        $drafts = 0;
+
+        foreach ($raw['tasks'] ?? [] as $row) {
+            $id = (int) ($row['task_id'] ?? 0);
+            $task = $tasks->get($id);
+
+            if (!$task || isset($seen[$id]) || $task->status === 'done') {
+                continue;
+            }
+
+            $seen[$id] = true;
+            $action = ($row['action'] ?? '') === 'draft' ? 'draft' : 'skip';
+            $reason = Str::limit((string) ($row['reason'] ?? ''), 200);
+
+            if ($action === 'draft' && $drafts >= $maxDrafts) {
+                $action = 'skip';
+                $reason = 'Melebihi batas ' . $maxDrafts . ' draf per persetujuan.';
+            }
+
+            if ($action === 'draft') {
+                $drafts++;
+            }
+
+            $items[] = [
+                'task_id' => $id,
+                'title' => $task->title,
+                'action' => $action,
+                'reason' => $reason,
+            ];
+        }
+
+        if ($drafts === 0) {
+            return null;
+        }
+
+        return AiWorkProposal::create([
+            'user_id' => $userId,
+            'project_id' => $project->id,
+            'summary' => Str::limit((string) ($raw['summary'] ?? ''), 300),
+            'tasks' => $items,
+            'status' => 'pending',
+        ]);
+    }
+
+    private function schema(): array
+    {
+        return [
+            'type' => 'object',
+            'properties' => [
+                'reply' => ['type' => 'string', 'description' => 'Jawaban untuk pengguna dalam teks biasa.'],
+                'work_proposal' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'summary' => ['type' => 'string'],
+                        'tasks' => [
+                            'type' => 'array',
+                            'items' => [
+                                'type' => 'object',
+                                'properties' => [
+                                    'task_id' => ['type' => 'integer'],
+                                    'action' => ['type' => 'string', 'enum' => ['draft', 'skip']],
+                                    'reason' => ['type' => 'string'],
+                                ],
+                                'required' => ['task_id', 'action', 'reason'],
+                            ],
+                        ],
+                    ],
+                    'required' => ['summary', 'tasks'],
+                ],
+            ],
+            'required' => ['reply', 'work_proposal'],
+        ];
     }
 
     private function systemPrompt(Project $project, ?Task $focus): string
@@ -49,7 +154,10 @@ Kamu adalah asisten di dalam aplikasi manajemen pekerjaan WorkSpace. Kamu memban
 Aturan:
 - Jawab dalam bahasa yang sama dengan pengguna. Singkat, jelas, dan praktis.
 - Gunakan teks biasa. Untuk daftar, pakai tanda "-" atau angka. Hindari tabel dan sintaks markdown seperti **tebal** atau tanda pagar judul.
-- Saat ini kamu hanya bisa berbicara dan memberi saran. Kamu belum bisa mengubah data, membuat task, atau membuat file. Jika pengguna memintamu "mengerjakan" sebuah task atau stage, jelaskan bahwa fitur pengerjaan otomatis belum aktif di versi ini, lalu bantu dengan memberi kerangka isi atau contoh draf langsung di chat.
+- Kamu bisa mengusulkan pekerjaan. Jika pengguna memintamu mengerjakan, membuatkan, atau menyiapkan draf untuk sebuah task atau stage, isi work_proposal. Pilih task hanya dari daftar konteks (pakai angka setelah tanda #). Beri action "draft" untuk task yang bisa dihasilkan dari teks dan informasi yang ada, misalnya menulis, merangkum, membuat kerangka, tabel, atau isi slide. Beri action "skip" untuk task yang butuh riset lapangan, data atau dokumen yang belum ada, pengujian, coding, keputusan pengguna, atau yang tidak masuk akal dikerjakan sekarang, dan tulis alasan singkat. Task yang sudah selesai jangan dimasukkan.
+- Kamu hanya MENGUSULKAN. Pekerjaan baru berjalan setelah pengguna menyetujui lewat tombol di aplikasi. Jangan pernah menyatakan bahwa pekerjaan sudah selesai. Di reply, jelaskan singkat apa yang akan kamu kerjakan, apa yang kamu lewati dan kenapa, lalu minta pengguna menyetujui usulannya.
+- Jika pengguna tidak meminta pengerjaan, isi work_proposal.tasks dengan array kosong dan summary dengan string kosong.
+- Kamu tidak bisa mengubah status task atau membuat file.
 - Jangan mengarang fakta, data, atau sumber. Jangan menyatakan bahwa riset, survei, atau pengujian sudah dilakukan. Jika informasinya kurang, katakan apa yang kurang.
 - Gunakan konteks project di bawah untuk menjawab: urutan stage, task yang menunggu task lain, deadline, dan catatan.
 
@@ -60,7 +168,7 @@ KONTEKS PROJECT
 TXT;
     }
 
-    private function projectContext(Project $project, ?Task $focus): string
+    public function projectContext(Project $project, ?Task $focus): string
     {
         $project->loadMissing(['stages', 'tasks.dependencies']);
 
@@ -83,7 +191,7 @@ TXT;
             }
         }
 
-        $unstaged = $project->tasks->filter(fn ($t) => ! $t->stage_id);
+        $unstaged = $project->tasks->filter(fn($t) => !$t->stage_id);
 
         if ($unstaged->isNotEmpty()) {
             $lines[] = '';

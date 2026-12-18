@@ -23,24 +23,28 @@ class GeminiProvider implements PlannerProvider, ChatProvider
         $text = trim(preg_replace('/^```(?:json)?\s*|\s*```$/', '', trim($result['text'])));
         $plan = json_decode($text, true);
 
-        if (! is_array($plan)) {
+        if (!is_array($plan)) {
             throw new AiException('AI tidak mengembalikan rancangan yang dapat dibaca. Coba generate ulang.');
         }
 
         return ['plan' => $plan, 'usage' => $result['usage']];
     }
 
-    public function chat(string $system, array $messages): array
+    public function chat(string $system, array $messages, ?array $schema = null): array
     {
-        $contents = array_map(fn ($m) => [
+        $contents = array_map(fn($m) => [
             'role' => $m['role'] === 'assistant' ? 'model' : 'user',
             'parts' => [['text' => $m['content']]],
         ], $messages);
 
-        $result = $this->generate($system, $contents, [
-            'temperature' => 0.6,
-            'maxOutputTokens' => 4096,
-        ]);
+        $config = ['temperature' => 0.6, 'maxOutputTokens' => 8192];
+
+        if ($schema) {
+            $config['responseMimeType'] = 'application/json';
+            $config['responseJsonSchema'] = $schema;
+        }
+
+        $result = $this->generate($system, $contents, $config);
 
         if (trim($result['text']) === '') {
             throw new AiException('AI tidak memberikan jawaban. Coba kirim ulang pesanmu.');
@@ -56,7 +60,7 @@ class GeminiProvider implements PlannerProvider, ChatProvider
     {
         $key = config('services.gemini.key');
 
-        if (! $key) {
+        if (!$key) {
             throw new AiException('GEMINI_API_KEY belum diatur di file .env.');
         }
 
@@ -82,11 +86,13 @@ class GeminiProvider implements PlannerProvider, ChatProvider
                 'error' => $response->json('error'),
             ]);
 
+            $status = $response->status();
+
             throw new AiException(match (true) {
-                $response->status() === 429 => 'Kuota gratis Gemini sedang habis (batas per menit atau per hari). Tunggu sebentar lalu coba lagi.',
-                in_array($response->status(), [400, 401, 403, 404]) => 'Permintaan ditolak oleh Gemini: ' . ($response->json('error.message') ?? 'tanpa detail') . ' (cek GEMINI_API_KEY dan GEMINI_MODEL di .env).',
-                default => 'Layanan Gemini sedang sibuk atau bermasalah (kode ' . $response->status() . '). Coba lagi sebentar lagi.',
-            });
+                $status === 429 => 'Kuota gratis Gemini sedang habis (batas per menit atau per hari). Tunggu sebentar lalu coba lagi.',
+                in_array($status, [400, 401, 403, 404]) => 'Permintaan ditolak oleh Gemini: ' . ($response->json('error.message') ?? 'tanpa detail') . ' (cek GEMINI_API_KEY dan GEMINI_MODEL di .env).',
+                default => 'Layanan Gemini sedang sibuk atau bermasalah (kode ' . $status . '). Coba lagi sebentar lagi.',
+            }, retryable: $status === 429 || $status >= 500);
         }
 
         if ($block = $response->json('promptFeedback.blockReason')) {
@@ -101,7 +107,7 @@ class GeminiProvider implements PlannerProvider, ChatProvider
 
         // Gabungkan semua bagian teks (abaikan bagian "thought" kalau ada)
         $text = collect($candidate['content']['parts'] ?? [])
-            ->reject(fn ($part) => ! empty($part['thought']))
+            ->reject(fn($part) => !empty($part['thought']))
             ->pluck('text')
             ->filter()
             ->implode('');

@@ -37,6 +37,7 @@ return [
 
     'ai' => [
         'provider' => env('AI_PROVIDER', 'gemini'),
+        'job_spacing' => (int) env('AI_JOB_SPACING', 12), // detik antar job draf
     ],
 
     'gemini' => [
