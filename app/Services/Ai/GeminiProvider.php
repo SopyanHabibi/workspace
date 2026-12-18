@@ -6,9 +6,53 @@ use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
-class AiProvider implements PlannerProvider
+class GeminiProvider implements PlannerProvider, ChatProvider
 {
     public function propose(string $system, string $user, array $schema): array
+    {
+        $result = $this->generate($system, [
+            ['role' => 'user', 'parts' => [['text' => $user]]],
+        ], [
+            'responseMimeType' => 'application/json',
+            'responseJsonSchema' => $schema,
+            'temperature' => 0.4,
+            'maxOutputTokens' => 8192,
+        ]);
+
+        // Jaga-jaga kalau model membungkus JSON dengan code fence
+        $text = trim(preg_replace('/^```(?:json)?\s*|\s*```$/', '', trim($result['text'])));
+        $plan = json_decode($text, true);
+
+        if (! is_array($plan)) {
+            throw new AiException('AI tidak mengembalikan rancangan yang dapat dibaca. Coba generate ulang.');
+        }
+
+        return ['plan' => $plan, 'usage' => $result['usage']];
+    }
+
+    public function chat(string $system, array $messages): array
+    {
+        $contents = array_map(fn ($m) => [
+            'role' => $m['role'] === 'assistant' ? 'model' : 'user',
+            'parts' => [['text' => $m['content']]],
+        ], $messages);
+
+        $result = $this->generate($system, $contents, [
+            'temperature' => 0.6,
+            'maxOutputTokens' => 4096,
+        ]);
+
+        if (trim($result['text']) === '') {
+            throw new AiException('AI tidak memberikan jawaban. Coba kirim ulang pesanmu.');
+        }
+
+        return $result;
+    }
+
+    /**
+     * @return array{text: string, usage: array}
+     */
+    private function generate(string $system, array $contents, array $config): array
     {
         $key = config('services.gemini.key');
 
@@ -22,19 +66,9 @@ class AiProvider implements PlannerProvider
             $response = Http::withHeaders(['x-goog-api-key' => $key])
                 ->timeout(90)
                 ->post("https://generativelanguage.googleapis.com/v1beta/models/{$model}:generateContent", [
-                    'system_instruction' => [
-                        'parts' => [['text' => $system]],
-                    ],
-                    'contents' => [[
-                        'role' => 'user',
-                        'parts' => [['text' => $user]],
-                    ]],
-                    'generationConfig' => [
-                        'responseMimeType' => 'application/json',
-                        'responseJsonSchema' => $schema,
-                        'temperature' => 0.4,
-                        'maxOutputTokens' => 8192,
-                    ],
+                    'system_instruction' => ['parts' => [['text' => $system]]],
+                    'contents' => $contents,
+                    'generationConfig' => $config,
                 ]);
         } catch (ConnectionException $e) {
             Log::warning('Gemini unreachable', ['error' => $e->getMessage()]);
@@ -50,19 +84,19 @@ class AiProvider implements PlannerProvider
 
             throw new AiException(match (true) {
                 $response->status() === 429 => 'Kuota gratis Gemini sedang habis (batas per menit atau per hari). Tunggu sebentar lalu coba lagi.',
-                in_array($response->status(), [400, 401, 403, 404]) => 'Permintaan ditolak. Periksa GEMINI_API_KEY dan GEMINI_MODEL di file .env.',
+                in_array($response->status(), [400, 401, 403, 404]) => 'Permintaan ditolak oleh Gemini: ' . ($response->json('error.message') ?? 'tanpa detail') . ' (cek GEMINI_API_KEY dan GEMINI_MODEL di .env).',
                 default => 'Layanan Gemini sedang sibuk atau bermasalah (kode ' . $response->status() . '). Coba lagi sebentar lagi.',
             });
         }
 
         if ($block = $response->json('promptFeedback.blockReason')) {
-            throw new AiException("Permintaan diblokir oleh layanan AI ({$block}). Ubah isi brief lalu coba lagi.");
+            throw new AiException("Permintaan diblokir oleh layanan AI ({$block}). Ubah isi pesan lalu coba lagi.");
         }
 
         $candidate = $response->json('candidates.0');
 
         if (($candidate['finishReason'] ?? 'STOP') === 'MAX_TOKENS') {
-            throw new AiException('Jawaban AI terpotong karena terlalu panjang. Persingkat brief atau coba generate ulang.');
+            throw new AiException('Jawaban AI terpotong karena terlalu panjang. Persingkat permintaanmu lalu coba lagi.');
         }
 
         // Gabungkan semua bagian teks (abaikan bagian "thought" kalau ada)
@@ -72,19 +106,10 @@ class AiProvider implements PlannerProvider
             ->filter()
             ->implode('');
 
-        // Jaga-jaga kalau model membungkus JSON dengan code fence
-        $text = trim(preg_replace('/^```(?:json)?\s*|\s*```$/', '', trim($text)));
-
-        $plan = json_decode($text, true);
-
-        if (! is_array($plan)) {
-            throw new AiException('AI tidak mengembalikan rancangan yang dapat dibaca. Coba generate ulang.');
-        }
-
         $usage = $response->json('usageMetadata', []);
 
         return [
-            'plan' => $plan,
+            'text' => $text,
             'usage' => [
                 'input_tokens' => $usage['promptTokenCount'] ?? 0,
                 'output_tokens' => ($usage['candidatesTokenCount'] ?? 0) + ($usage['thoughtsTokenCount'] ?? 0),

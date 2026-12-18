@@ -5,13 +5,15 @@ namespace App\Http\Controllers;
 use App\Models\FocusSession;
 use App\Models\Task;
 use App\Models\TaskChecklistItem;
+use App\Models\AiMessage;
+use App\Services\Ai\ProjectAssistant;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 
 class FocusController extends Controller
 {
-    public function show(Task $task)
+    public function show(Request $request, Task $task)
     {
         Gate::authorize('update', $task);
 
@@ -44,6 +46,14 @@ class FocusController extends Controller
             ]),
             'checklist' => $task->checklistItems()->orderBy('id')->get(['id', 'title', 'is_done']),
             'focusMinutes' => (int) FocusSession::where('task_id', $task->id)->sum('minutes'),
+            'messages' => AiMessage::where('user_id', $request->user()->id)
+                ->where('project_id', $task->project_id)
+                ->latest('id')
+                ->take(40)
+                ->get(['id', 'role', 'content'])
+                ->reverse()
+                ->values(),
+            'aiEnabled' => ProjectAssistant::enabled(),
         ]);
     }
 

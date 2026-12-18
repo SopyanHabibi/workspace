@@ -13,6 +13,7 @@ use App\Http\Controllers\FocusController;
 use App\Http\Controllers\WorkInboxController;
 use App\Http\Controllers\StageController;
 use App\Http\Controllers\DependencyController;
+use App\Http\Controllers\ProjectAssistantController;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
@@ -86,8 +87,14 @@ Route::middleware(['auth'])->group(function () {
     Route::delete('tasks/{task}/dependencies/{dependency}', [DependencyController::class, 'destroy'])->name('tasks.dependencies.destroy');
 
     Route::post('inbox/{workItem}/ai-plan', [WorkInboxController::class, 'aiPlan'])
-    ->middleware('throttle:6,1')
-    ->name('inbox.ai-plan');
+        ->middleware('throttle:6,1')
+        ->name('inbox.ai-plan');
+
+    Route::post('projects/{project}/assistant', [ProjectAssistantController::class, 'store'])
+        ->middleware('throttle:20,1')
+        ->name('projects.assistant.store');
+    Route::delete('projects/{project}/assistant', [ProjectAssistantController::class, 'destroy'])
+        ->name('projects.assistant.destroy');
 });
 
 require __DIR__ . '/settings.php';

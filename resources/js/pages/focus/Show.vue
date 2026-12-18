@@ -13,6 +13,7 @@ import {
     X,
 } from 'lucide-vue-next';
 import { computed, onUnmounted, ref } from 'vue';
+import FocusAssistant from '@/components/FocusAssistant.vue';
 
 interface FocusTask {
     id: number;
@@ -43,9 +44,17 @@ interface ChecklistItem {
     is_done: boolean;
 }
 
+interface ChatMessage {
+    id: number;
+    role: 'user' | 'assistant';
+    content: string;
+}
+
 const props = defineProps<{
     task: FocusTask;
     notes: NoteItem[];
+    messages: ChatMessage[];
+    aiEnabled: boolean;
     documents: DocItem[];
     checklist: ChecklistItem[];
     focusMinutes: number;
@@ -55,6 +64,7 @@ const FOCUS_SECONDS = 25 * 60;
 const BREAK_SECONDS = 5 * 60;
 
 const mode = ref<'focus' | 'break'>('focus');
+const tab = ref<'context' | 'assistant'>('context');
 const remaining = ref(FOCUS_SECONDS);
 const running = ref(false);
 const sessions = ref(0);
@@ -255,101 +265,128 @@ onUnmounted(() => {
                 </div>
             </div>
 
-            <!-- Kanan: konteks -->
+            <!-- Kanan: tab konteks & assistant -->
             <div class="space-y-4 lg:col-span-2">
-                <!-- Checklist -->
-                <div class="rounded-xl border bg-card p-4 space-y-3">
-                    <div class="flex items-center justify-between">
-                        <h2 class="text-sm font-semibold">Checklist</h2>
-                        <span class="text-xs text-muted-foreground">
-                            {{ checklistDone }}/{{ checklist.length }}
-                        </span>
-                    </div>
+                <div class="flex gap-1 rounded-lg border bg-card p-1">
+                    <button
+                        @click="tab = 'context'"
+                        class="flex-1 rounded-md px-3 py-1.5 text-sm transition-colors"
+                        :class="tab === 'context' ? 'bg-primary font-medium text-primary-foreground' : 'text-muted-foreground hover:text-foreground'"
+                    >
+                        Context
+                    </button>
+                    <button
+                        @click="tab = 'assistant'"
+                        class="flex-1 rounded-md px-3 py-1.5 text-sm transition-colors"
+                        :class="tab === 'assistant' ? 'bg-primary font-medium text-primary-foreground' : 'text-muted-foreground hover:text-foreground'"
+                    >
+                        Assistant
+                    </button>
+                </div>
 
-                    <p v-if="checklist.length === 0" class="text-xs text-muted-foreground">
-                        Break this task into small steps.
-                    </p>
-
-                    <ul class="space-y-1.5">
-                        <li v-for="c in checklist" :key="c.id" class="group flex items-center gap-2">
-                            <button @click="toggleItem(c)" class="shrink-0">
-                                <CheckCircle2 v-if="c.is_done" class="h-4 w-4 text-green-500" />
-                                <Circle v-else class="h-4 w-4 text-muted-foreground" />
-                            </button>
-                            <span
-                                class="flex-1 text-sm"
-                                :class="{ 'text-muted-foreground line-through': c.is_done }"
-                            >
-                                {{ c.title }}
+                <div v-show="tab === 'context'" class="space-y-4">
+                    <!-- Checklist -->
+                    <div class="rounded-xl border bg-card p-4 space-y-3">
+                        <div class="flex items-center justify-between">
+                            <h2 class="text-sm font-semibold">Checklist</h2>
+                            <span class="text-xs text-muted-foreground">
+                                {{ checklistDone }}/{{ checklist.length }}
                             </span>
-                            <button
-                                @click="removeItem(c)"
-                                class="shrink-0 text-muted-foreground opacity-0 transition-opacity hover:text-red-400 group-hover:opacity-100"
-                            >
-                                <Trash2 class="h-3.5 w-3.5" />
-                            </button>
-                        </li>
-                    </ul>
+                        </div>
 
-                    <div class="flex gap-2">
-                        <input
-                            v-model="itemForm.title"
-                            placeholder="Add a step..."
-                            class="flex-1 rounded-lg border bg-transparent px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
-                            @keydown.enter="addItem"
-                        />
-                        <button
-                            @click="addItem"
-                            class="flex items-center rounded-lg bg-primary px-3 text-primary-foreground hover:bg-primary/90"
-                        >
-                            <Plus class="h-4 w-4" />
-                        </button>
-                    </div>
-                </div>
-
-                <!-- Notes -->
-                <div class="rounded-xl border bg-card p-4 space-y-2">
-                    <div class="flex items-center gap-2">
-                        <NotebookPen class="h-4 w-4 text-muted-foreground" />
-                        <h2 class="text-sm font-semibold">Linked notes</h2>
-                    </div>
-                    <p v-if="notes.length === 0" class="text-xs text-muted-foreground">
-                        No notes linked to this task.
-                    </p>
-                    <a
-                        v-for="n in notes"
-                        :key="n.id"
-                        :href="`/notes/${n.id}`"
-                        target="_blank"
-                        class="block rounded-lg border p-2.5 hover:bg-accent"
-                    >
-                        <p class="text-sm font-medium">{{ n.title }}</p>
-                        <p v-if="n.content" class="line-clamp-2 text-xs text-muted-foreground">
-                            {{ n.content }}
+                        <p v-if="checklist.length === 0" class="text-xs text-muted-foreground">
+                            Break this task into small steps.
                         </p>
-                    </a>
+
+                        <ul class="space-y-1.5">
+                            <li v-for="c in checklist" :key="c.id" class="group flex items-center gap-2">
+                                <button @click="toggleItem(c)" class="shrink-0">
+                                    <CheckCircle2 v-if="c.is_done" class="h-4 w-4 text-green-500" />
+                                    <Circle v-else class="h-4 w-4 text-muted-foreground" />
+                                </button>
+                                <span
+                                    class="flex-1 text-sm"
+                                    :class="{ 'text-muted-foreground line-through': c.is_done }"
+                                >
+                                    {{ c.title }}
+                                </span>
+                                <button
+                                    @click="removeItem(c)"
+                                    class="shrink-0 text-muted-foreground opacity-0 transition-opacity hover:text-red-400 group-hover:opacity-100"
+                                >
+                                    <Trash2 class="h-3.5 w-3.5" />
+                                </button>
+                            </li>
+                        </ul>
+
+                        <div class="flex gap-2">
+                            <input
+                                v-model="itemForm.title"
+                                placeholder="Add a step..."
+                                class="flex-1 rounded-lg border bg-transparent px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+                                @keydown.enter="addItem"
+                            />
+                            <button
+                                @click="addItem"
+                                class="flex items-center rounded-lg bg-primary px-3 text-primary-foreground hover:bg-primary/90"
+                            >
+                                <Plus class="h-4 w-4" />
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Notes -->
+                    <div class="rounded-xl border bg-card p-4 space-y-2">
+                        <div class="flex items-center gap-2">
+                            <NotebookPen class="h-4 w-4 text-muted-foreground" />
+                            <h2 class="text-sm font-semibold">Linked notes</h2>
+                        </div>
+                        <p v-if="notes.length === 0" class="text-xs text-muted-foreground">
+                            No notes linked to this task.
+                        </p>
+                        <a
+                            v-for="n in notes"
+                            :key="n.id"
+                            :href="`/notes/${n.id}`"
+                            target="_blank"
+                            class="block rounded-lg border p-2.5 hover:bg-accent"
+                        >
+                            <p class="text-sm font-medium">{{ n.title }}</p>
+                            <p v-if="n.content" class="line-clamp-2 text-xs text-muted-foreground">
+                                {{ n.content }}
+                            </p>
+                        </a>
+                    </div>
+
+                    <!-- Documents -->
+                    <div class="rounded-xl border bg-card p-4 space-y-2">
+                        <div class="flex items-center gap-2">
+                            <FileText class="h-4 w-4 text-muted-foreground" />
+                            <h2 class="text-sm font-semibold">Related documents</h2>
+                        </div>
+                        <p v-if="documents.length === 0" class="text-xs text-muted-foreground">
+                            No documents attached to this task.
+                        </p>
+                        <a
+                            v-for="d in documents"
+                            :key="d.id"
+                            :href="`/documents/${d.id}/preview`"
+                            target="_blank"
+                            class="flex items-center justify-between rounded-lg border p-2.5 hover:bg-accent"
+                        >
+                            <span class="truncate text-sm">{{ d.original_name }}</span>
+                            <span class="ml-2 shrink-0 text-xs text-muted-foreground">{{ d.size_formatted }}</span>
+                        </a>
+                    </div>
                 </div>
 
-                <!-- Documents -->
-                <div class="rounded-xl border bg-card p-4 space-y-2">
-                    <div class="flex items-center gap-2">
-                        <FileText class="h-4 w-4 text-muted-foreground" />
-                        <h2 class="text-sm font-semibold">Related documents</h2>
-                    </div>
-                    <p v-if="documents.length === 0" class="text-xs text-muted-foreground">
-                        No documents attached to this task.
-                    </p>
-                    <a
-                        v-for="d in documents"
-                        :key="d.id"
-                        :href="`/documents/${d.id}/preview`"
-                        target="_blank"
-                        class="flex items-center justify-between rounded-lg border p-2.5 hover:bg-accent"
-                    >
-                        <span class="truncate text-sm">{{ d.original_name }}</span>
-                        <span class="ml-2 shrink-0 text-xs text-muted-foreground">{{ d.size_formatted }}</span>
-                    </a>
-                </div>
+                <FocusAssistant
+                    v-show="tab === 'assistant'"
+                    :project-id="task.project_id"
+                    :task-id="task.id"
+                    :messages="messages"
+                    :enabled="aiEnabled"
+                />
             </div>
         </div>
     </div>
