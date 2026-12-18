@@ -43,6 +43,13 @@ class ProjectAssistantController extends Controller
             ? $assistant->createProposal($project, $request->user()->id, $result['proposal'])
             : null;
 
+        $reply = $result['text'];
+
+        // Model mengusulkan sesuatu, tapi semuanya dilewati: jangan biarkan teksnya menjanjikan tombol
+        if (!$proposal && !empty($result['proposal']['tasks'])) {
+            $reply .= "\n\n(Tidak ada task yang bisa dikerjakan otomatis saat ini, jadi belum ada usulan yang perlu disetujui.)";
+        }
+
         AiMessage::create([
             'user_id' => $request->user()->id,
             'project_id' => $project->id,
