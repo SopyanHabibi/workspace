@@ -10,17 +10,20 @@ const appName = import.meta.env.VITE_APP_NAME || 'Laravel';
 void createInertiaApp({
     title: (title) => (title ? `${title} - ${appName}` : appName),
     layout: (name) => {
-        switch (true) {
-            case name === 'Welcome':
-                return null;
-            case name.startsWith('auth/'):
-                return AuthLayout;
-            case name.startsWith('settings/'):
-                return [AppLayout, SettingsLayout];
-            default:
-                return AppLayout;
-        }
-    },
+    switch (true) {
+        case name === 'Welcome':
+            return null;
+        case name === 'auth/Login':
+        case name === 'auth/Register':
+            return null;
+        case name.startsWith('auth/'):
+            return AuthLayout;
+        case name.startsWith('settings/'):
+            return [AppLayout, SettingsLayout];
+        default:
+            return AppLayout;
+    }
+},
     withApp: (app) => {
         app.directive('focus', {
             mounted: (el: HTMLElement, shouldFocus) => {
@@ -34,6 +37,8 @@ void createInertiaApp({
         color: '#4B5563',
     },
 });
+
+
 
 // This will set light / dark mode on page load...
 initializeTheme();

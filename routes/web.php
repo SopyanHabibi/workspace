@@ -1,6 +1,5 @@
 <?php
 
-use App\Http\Controllers\AiWorkController;
 use App\Http\Controllers\ProjectController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\TaskController;
@@ -15,6 +14,7 @@ use App\Http\Controllers\WorkInboxController;
 use App\Http\Controllers\StageController;
 use App\Http\Controllers\DependencyController;
 use App\Http\Controllers\ProjectAssistantController;
+use App\Http\Controllers\AiWorkController;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 

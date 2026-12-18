@@ -242,6 +242,6 @@ TXT;
             $parts[] = 'menunggu: ' . $waiting->implode(', ');
         }
 
-        return "- {$task->title} (" . implode(', ', $parts) . ')';
+        return "- #{$task->id} {$task->title} (" . implode(', ', $parts) . ')';
     }
 }
