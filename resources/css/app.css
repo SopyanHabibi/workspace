@@ -275,3 +275,83 @@
     background-color: #ffffff !important;
     color: #64748b !important;
 }
+
+@keyframes studysync-shimmer {
+    0% {
+        transform: translateX(-100%);
+    }
+    100% {
+        transform: translateX(100%);
+    }
+}
+
+@keyframes studysync-page-enter {
+    0% {
+        opacity: 0;
+        transform: translateY(10px);
+    }
+    100% {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@keyframes studysync-initial-overlay {
+    0% {
+        opacity: 1;
+    }
+    100% {
+        opacity: 0;
+        visibility: hidden;
+    }
+}
+
+.skeleton-shimmer {
+    position: relative;
+    overflow: hidden;
+    background: linear-gradient(
+        90deg,
+        rgba(212, 168, 67, 0.08) 0%,
+        rgba(212, 168, 67, 0.28) 50%,
+        rgba(212, 168, 67, 0.08) 100%
+    );
+    animation: studysync-shimmer 1.15s ease-in-out infinite;
+}
+
+/* 2. Page Entrance Animation */
+.page-entrance {
+    animation: studysync-page-enter 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* 3. Initial Load Overlay */
+.initial-load-splash {
+    animation: studysync-initial-overlay 0.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* 4. Staggered / Reveal Animation */
+.reveal-item {
+    opacity: 0;
+    transform: translateY(14px);
+    transition:
+        opacity 0.52s cubic-bezier(0.22, 1, 0.36, 1),
+        transform 0.52s cubic-bezier(0.22, 1, 0.36, 1);
+    transition-delay: var(--stagger-delay, 0ms);
+    will-change: opacity, transform;
+}
+
+.reveal-item.is-visible {
+    opacity: 1;
+    transform: translateY(0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .skeleton-shimmer,
+    .page-entrance,
+    .initial-load-splash,
+    .reveal-item {
+        animation: none !important;
+        transition: none !important;
+        opacity: 1 !important;
+        transform: none !important;
+    }
+}
