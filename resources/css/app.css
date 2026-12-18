@@ -267,3 +267,11 @@
     transform: none !important;
   }
 }
+
+.auth-card [class*="bg-black"],
+.auth-card [class*="bg-neutral-9"],
+.auth-card [class*="bg-zinc-9"],
+.auth-card [class*="bg-slate-9"] {
+    background-color: #ffffff !important;
+    color: #64748b !important;
+}

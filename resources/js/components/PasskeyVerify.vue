@@ -41,16 +41,16 @@ const { verify, isLoading, error, isSupported } = usePasskeyVerify({
             <Button
                 type="button"
                 variant="outline"
-                class="w-full"
+                class="!h-11 !w-full !border-slate-300 !bg-[#FBF8F1] !text-sm !font-medium !text-[#0F1F42] transition-all duration-200 hover:!border-[#D4A843] hover:!bg-[#FBF8F1]/80"
                 @click="verify"
                 :disabled="isLoading"
             >
-                <Spinner v-if="isLoading" />
-                <KeyRound v-else class="h-4 w-4" />
+                <Spinner v-if="isLoading" class="h-4 w-4 text-[#0F1F42]" />
+                <KeyRound v-else class="h-4 w-4 text-[#B88B28]" />
                 {{
                     isLoading
-                        ? (props.loadingLabel ?? 'Authenticating...')
-                        : (props.label ?? 'Sign in with a passkey')
+                        ? (props.loadingLabel ?? 'Memverifikasi...')
+                        : (props.label ?? 'Masuk dengan passkey')
                 }}
             </Button>
 
@@ -61,11 +61,11 @@ const { verify, isLoading, error, isSupported } = usePasskeyVerify({
 
         <div class="relative my-6">
             <div class="absolute inset-0 flex items-center">
-                <Separator class="w-full" />
+                <Separator class="w-full !bg-slate-200" />
             </div>
-            <div class="relative flex justify-center text-xs uppercase">
-                <span class="bg-background px-2 text-muted-foreground">
-                    {{ props.separator ?? 'Or continue with email' }}
+            <div class="relative flex justify-center text-[11px] font-medium uppercase tracking-wider">
+                <span class="!bg-white px-3 !text-slate-400">
+                    {{ props.separator ?? 'Atau lanjutkan dengan email' }}
                 </span>
             </div>
         </div>

@@ -16,12 +16,15 @@ defineOptions({
     // @ts-expect-error
     layout: null,
 });
+
+const inputClass =
+    '!h-11 !border-slate-300 !bg-white !text-[#0F1F42] placeholder:!text-slate-400 transition-colors focus-visible:!border-[#D4A843] focus-visible:!ring-2 focus-visible:!ring-[#D4A843]/30';
 </script>
 
 <template>
     <Head title="Daftar — StudySync" />
 
-    <div class="grid min-h-screen bg-[#FBF8F1] text-[#111D35] lg:grid-cols-12">
+    <div class="initial-load-enter grid min-h-screen bg-[#FBF8F1] text-[#111D35] lg:grid-cols-12">
         <!-- Left Brand Panel (Navy) -->
         <div class="relative hidden overflow-hidden bg-[#0F1F42] p-12 text-white lg:col-span-5 lg:flex lg:flex-col lg:justify-between">
             <div
@@ -30,7 +33,7 @@ defineOptions({
             ></div>
 
             <div class="relative">
-                <Link href="/" class="inline-flex items-center gap-2.5 group">
+                <Link href="/" class="group inline-flex items-center gap-2.5">
                     <div class="flex h-9 w-9 items-center justify-center rounded-md border border-[#D4A843]/70 bg-[#142548] text-sm font-bold text-[#D4A843] transition-transform duration-300 group-hover:scale-105">
                         S
                     </div>
@@ -58,7 +61,7 @@ defineOptions({
 
         <!-- Right Form Panel (Warm Cream) -->
         <div class="flex items-center justify-center px-6 py-12 lg:col-span-7">
-            <div class="w-full max-w-md rounded-2xl border border-slate-200/80 bg-white p-8 shadow-lg shadow-[#0F1F42]/5 transition-all duration-300 hover:border-[#D4A843]/40 hover:shadow-xl sm:p-10">
+            <div class="w-full max-w-md rounded-2xl border border-slate-200/90 bg-white p-8 shadow-lg shadow-[#0F1F42]/5 transition-all duration-300 hover:border-[#D4A843]/40 hover:shadow-xl sm:p-10">
                 <!-- Mobile Logo -->
                 <div class="mb-8 flex items-center justify-between lg:hidden">
                     <Link href="/" class="inline-flex items-center gap-2">
@@ -83,7 +86,7 @@ defineOptions({
                     class="flex flex-col gap-5"
                 >
                     <div class="grid gap-2">
-                        <Label for="name" class="text-xs font-semibold uppercase tracking-wider text-slate-600">
+                        <Label for="name" class="text-xs font-semibold uppercase tracking-wider text-slate-700">
                             Nama lengkap
                         </Label>
                         <Input
@@ -95,13 +98,13 @@ defineOptions({
                             autocomplete="name"
                             name="name"
                             placeholder="Nama lengkap"
-                            class="border-slate-200 bg-[#FBF8F1]/40 text-[#0F1F42] focus-visible:border-[#D4A843] focus-visible:ring-[#D4A843]/30"
+                            :class="inputClass"
                         />
                         <InputError :message="errors.name" />
                     </div>
 
                     <div class="grid gap-2">
-                        <Label for="email" class="text-xs font-semibold uppercase tracking-wider text-slate-600">
+                        <Label for="email" class="text-xs font-semibold uppercase tracking-wider text-slate-700">
                             Email
                         </Label>
                         <Input
@@ -112,13 +115,13 @@ defineOptions({
                             autocomplete="email"
                             name="email"
                             placeholder="nama@email.com"
-                            class="border-slate-200 bg-[#FBF8F1]/40 text-[#0F1F42] focus-visible:border-[#D4A843] focus-visible:ring-[#D4A843]/30"
+                            :class="inputClass"
                         />
                         <InputError :message="errors.email" />
                     </div>
 
                     <div class="grid gap-2">
-                        <Label for="password" class="text-xs font-semibold uppercase tracking-wider text-slate-600">
+                        <Label for="password" class="text-xs font-semibold uppercase tracking-wider text-slate-700">
                             Password
                         </Label>
                         <PasswordInput
@@ -129,13 +132,13 @@ defineOptions({
                             name="password"
                             placeholder="Minimal 8 karakter"
                             :passwordrules="passwordRules"
-                            class="border-slate-200 bg-[#FBF8F1]/40 text-[#0F1F42] focus-visible:border-[#D4A843] focus-visible:ring-[#D4A843]/30"
+                            :class="inputClass"
                         />
                         <InputError :message="errors.password" />
                     </div>
 
                     <div class="grid gap-2">
-                        <Label for="password_confirmation" class="text-xs font-semibold uppercase tracking-wider text-slate-600">
+                        <Label for="password_confirmation" class="text-xs font-semibold uppercase tracking-wider text-slate-700">
                             Konfirmasi password
                         </Label>
                         <PasswordInput
@@ -146,7 +149,7 @@ defineOptions({
                             name="password_confirmation"
                             placeholder="Ulangi password"
                             :passwordrules="passwordRules"
-                            class="border-slate-200 bg-[#FBF8F1]/40 text-[#0F1F42] focus-visible:border-[#D4A843] focus-visible:ring-[#D4A843]/30"
+                            :class="inputClass"
                         />
                         <InputError :message="errors.password_confirmation" />
                     </div>
