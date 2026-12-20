@@ -9,7 +9,7 @@ import {
     SidebarMenu,
     SidebarMenuItem,
 } from "@/components/ui/sidebar";
-import { Link, usePage } from "@inertiajs/vue3";
+import { Link, router, usePage } from "@inertiajs/vue3";
 import {
     CalendarDays,
     FileStack,
@@ -19,6 +19,7 @@ import {
     NotebookPen,
     Settings,
     Inbox,
+    LogOut,
 } from "lucide-vue-next";
 import { computed } from "vue";
 
@@ -99,7 +100,9 @@ const menuItems = [
                                 v-else
                                 class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-[#D4A843]/50 bg-[#142548] text-[11px] font-semibold text-[#D4A843]"
                             >
-                                {{ (user?.name ?? "S").charAt(0).toUpperCase() }}
+                                {{
+                                    (user?.name ?? "S").charAt(0).toUpperCase()
+                                }}
                             </div>
                             <span
                                 class="truncate text-sm text-slate-200 group-data-[collapsible=icon]:hidden"
@@ -137,7 +140,9 @@ const menuItems = [
                                         : 'text-slate-400'
                                 "
                             />
-                            <span class="truncate group-data-[collapsible=icon]:hidden">
+                            <span
+                                class="truncate group-data-[collapsible=icon]:hidden"
+                            >
                                 {{ item.title }}
                             </span>
                         </Link>
@@ -147,7 +152,9 @@ const menuItems = [
         </SidebarContent>
 
         <!-- SidebarFooter -->
-        <SidebarFooter class="border-t border-white/10 bg-[#0B1730] px-2 py-2.5">
+        <SidebarFooter
+            class="border-t border-white/10 bg-[#0B1730] px-2 py-2.5"
+        >
             <SidebarMenu>
                 <SidebarMenuItem>
                     <Link
@@ -167,9 +174,25 @@ const menuItems = [
                                     : 'text-slate-400'
                             "
                         />
-                        <span class="truncate group-data-[collapsible=icon]:hidden">
+                        <span
+                            class="truncate group-data-[collapsible=icon]:hidden"
+                        >
                             Settings
                         </span>
+                    </Link>
+                </SidebarMenuItem>
+                <SidebarMenuItem>
+                    <Link
+                        href="/logout"
+                        method="post"
+                        as="button"
+                        @click="router.flushAll()"
+                        class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-sm text-sidebar-foreground transition-colors hover:bg-red-500/10 hover:text-red-400"
+                    >
+                        <LogOut class="h-4 w-4 shrink-0" />
+                        <span class="group-data-[collapsible=icon]:hidden"
+                            >Log out</span
+                        >
                     </Link>
                 </SidebarMenuItem>
             </SidebarMenu>
