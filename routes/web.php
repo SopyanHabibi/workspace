@@ -102,6 +102,8 @@ Route::middleware(['auth'])->group(function () {
     Route::post('drafts/{draft}/retry', [AiWorkController::class, 'retryDraft'])->name('drafts.retry');
     Route::post('drafts/{draft}/note', [AiWorkController::class, 'draftToNote'])->name('drafts.note');
     Route::delete('drafts/{draft}', [AiWorkController::class, 'destroyDraft'])->name('drafts.destroy');
+
+    Route::get('documents/{document}/preview-data', [DocumentController::class, 'previewData'])->name('documents.preview-data');
 });
 
 require __DIR__ . '/settings.php';
