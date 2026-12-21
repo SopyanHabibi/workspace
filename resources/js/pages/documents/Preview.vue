@@ -40,11 +40,11 @@ const categoryIcon: Record<string, any> = {
 };
 
 const categoryStyle: Record<string, string> = {
-    report: 'bg-blue-500/15 text-blue-400',
-    presentation: 'bg-orange-500/15 text-orange-400',
-    image: 'bg-green-500/15 text-green-400',
-    spreadsheet: 'bg-emerald-500/15 text-emerald-400',
-    other: 'bg-muted text-muted-foreground',
+    report: 'border border-blue-200/80 bg-blue-50 text-blue-700',
+    presentation: 'border border-orange-200/80 bg-orange-50 text-orange-700',
+    image: 'border border-emerald-200/80 bg-emerald-50 text-emerald-700',
+    spreadsheet: 'border border-teal-200/80 bg-teal-50 text-teal-700',
+    other: 'border border-slate-200 bg-slate-100 text-slate-600',
 };
 
 const unsupportedExtensions: Record<string, string> = {
@@ -57,7 +57,9 @@ const unsupportedExtensions: Record<string, string> = {
 
 function formatDate(value: string): string {
     return new Date(value).toLocaleDateString('id-ID', {
-        day: 'numeric', month: 'long', year: 'numeric',
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric',
     });
 }
 
@@ -79,126 +81,153 @@ onMounted(async () => {
 <template>
     <Head :title="`Preview — ${document.original_name}`" />
 
-    <div class="mx-auto w-full max-w-5xl space-y-4 p-6">
-        <!-- Header -->
-        <div class="flex items-center justify-between gap-4">
-            <Link
-                href="/documents"
-                class="flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
-            >
-                <ArrowLeft class="h-4 w-4" />
-                Back to Documents
-            </Link>
-
-            <a
-                :href="document.download_url"
-                class="flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90"
-            >
-                <Download class="h-4 w-4" />
-                Download
-            </a>
-        </div>
-
-        <!-- File info card -->
-        <div class="rounded-xl border bg-card p-4">
-            <div class="flex items-center gap-4">
-                <div
-                    class="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl"
-                    :class="categoryStyle[document.category]"
+    <div class="initial-load-enter min-h-screen bg-[#FBF8F1] text-[#111D35]">
+        <div class="mx-auto w-full max-w-5xl space-y-5 p-6 sm:p-8">
+            <!-- Header -->
+            <div class="flex items-center justify-between gap-4">
+                <Link
+                    href="/documents"
+                    class="inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 transition-colors hover:text-[#0F1F42]"
                 >
-                    <component :is="categoryIcon[document.category]" class="h-6 w-6" />
-                </div>
+                    <ArrowLeft class="h-4 w-4 text-[#B88B28]" />
+                    Back to Documents
+                </Link>
 
-                <div class="min-w-0 flex-1">
-                    <h1 class="truncate font-semibold">{{ document.original_name }}</h1>
-                    <p class="text-xs text-muted-foreground">
-                        {{ document.project_name }}
-                        <span v-if="document.task_title"> · {{ document.task_title }}</span>
-                        · {{ document.size_formatted }}
-                        · {{ formatDate(document.created_at) }}
-                    </p>
-                </div>
-
-                <span
-                    class="shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium capitalize"
-                    :class="categoryStyle[document.category]"
+                <a
+                    :href="document.download_url"
+                    class="inline-flex items-center gap-2 rounded-md bg-[#D4A843] px-4 py-2.5 text-sm font-semibold text-[#0F1F42] shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:bg-[#E0B756] hover:shadow-lg hover:shadow-[#D4A843]/20 active:translate-y-0 active:scale-95"
                 >
-                    {{ document.category }}
-                </span>
+                    <Download class="h-4 w-4" />
+                    Download
+                </a>
             </div>
-        </div>
 
-        <!-- Preview area -->
-        <div class="rounded-xl border bg-card overflow-hidden">
-            <!-- PDF -->
-            <template v-if="document.preview_type === 'pdf'">
-                <div class="border-b px-4 py-2 flex items-center gap-2">
-                    <FileText class="h-4 w-4 text-muted-foreground" />
-                    <span class="text-sm text-muted-foreground">PDF Document</span>
-                </div>
-                <iframe
-                    :src="document.preview_url"
-                    class="w-full"
-                    style="height: 75vh;"
-                    frameborder="0"
-                />
-            </template>
-
-            <!-- Image -->
-            <template v-else-if="document.preview_type === 'image'">
-                <div class="border-b px-4 py-2 flex items-center gap-2">
-                    <FileImage class="h-4 w-4 text-muted-foreground" />
-                    <span class="text-sm text-muted-foreground">Image</span>
-                </div>
-                <div class="flex items-center justify-center bg-muted/30 p-6" style="min-height: 400px;">
-                    <img
-                        :src="document.preview_url"
-                        :alt="document.original_name"
-                        class="max-h-[70vh] max-w-full rounded-lg object-contain shadow-md"
-                    />
-                </div>
-            </template>
-
-            <!-- Text -->
-            <template v-else-if="document.preview_type === 'text'">
-                <div class="border-b px-4 py-2 flex items-center gap-2">
-                    <FileText class="h-4 w-4 text-muted-foreground" />
-                    <span class="text-sm text-muted-foreground">Text File</span>
-                </div>
-                <div class="p-6" style="min-height: 400px;">
-                    <p v-if="loadingText" class="text-sm text-muted-foreground">Loading...</p>
-                    <pre v-else class="whitespace-pre-wrap font-mono text-sm leading-relaxed text-foreground">{{ textContent }}</pre>
-                </div>
-            </template>
-
-            <!-- Unsupported -->
-            <template v-else>
-                <div class="flex flex-col items-center justify-center gap-4 p-12" style="min-height: 300px;">
+            <!-- File info card -->
+            <div class="rounded-xl border border-slate-200/80 bg-white p-5 shadow-sm">
+                <div class="flex items-center gap-4">
                     <div
-                        class="flex h-16 w-16 items-center justify-center rounded-2xl"
-                        :class="categoryStyle[document.category]"
+                        class="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl"
+                        :class="categoryStyle[document.category] ?? categoryStyle.other"
                     >
-                        <component :is="categoryIcon[document.category]" class="h-8 w-8" />
+                        <component
+                            :is="categoryIcon[document.category] ?? categoryIcon.other"
+                            class="h-6 w-6"
+                        />
                     </div>
-                    <div class="text-center">
-                        <p class="font-semibold">
-                            Preview not available for
-                            {{ unsupportedExtensions[document.mime_type] ?? document.mime_type }}
-                        </p>
-                        <p class="mt-1 text-sm text-muted-foreground">
-                            This file type cannot be previewed in the browser.
-                            Download it to open with the appropriate application.
+
+                    <div class="min-w-0 flex-1">
+                        <h1 class="truncate font-serif text-lg font-semibold text-[#0F1F42] sm:text-xl">
+                            {{ document.original_name }}
+                        </h1>
+                        <p class="mt-0.5 text-xs text-slate-500">
+                            {{ document.project_name }}
+                            <span v-if="document.task_title"> · {{ document.task_title }}</span>
+                            · {{ document.size_formatted }}
+                            · {{ formatDate(document.created_at) }}
                         </p>
                     </div>
-                    <a
-                        :href="document.download_url"
-                        class="flex items-center gap-2 rounded-lg bg-primary px-5 py-2.5 text-sm font-medium text-primary-foreground hover:bg-primary/90"
+
+                    <span
+                        class="shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium capitalize"
+                        :class="categoryStyle[document.category] ?? categoryStyle.other"
                     >
-                        <Download class="h-4 w-4" />
-                        Download File
-                    </a>
+                        {{ document.category }}
+                    </span>
                 </div>
-            </template>
+            </div>
+
+            <!-- Preview area -->
+            <div class="overflow-hidden rounded-xl border border-slate-200/80 bg-white shadow-sm">
+                <!-- PDF -->
+                <template v-if="document.preview_type === 'pdf'">
+                    <div class="flex items-center gap-2 border-b border-slate-100 bg-[#FBF8F1]/60 px-4 py-2.5">
+                        <FileText class="h-4 w-4 text-[#B88B28]" />
+                        <span class="text-xs font-semibold uppercase tracking-wider text-slate-600">
+                            PDF Document
+                        </span>
+                    </div>
+                    <iframe
+                        :src="document.preview_url"
+                        class="w-full bg-white"
+                        style="height: 75vh;"
+                        frameborder="0"
+                    />
+                </template>
+
+                <!-- Image -->
+                <template v-else-if="document.preview_type === 'image'">
+                    <div class="flex items-center gap-2 border-b border-slate-100 bg-[#FBF8F1]/60 px-4 py-2.5">
+                        <FileImage class="h-4 w-4 text-[#B88B28]" />
+                        <span class="text-xs font-semibold uppercase tracking-wider text-slate-600">
+                            Image
+                        </span>
+                    </div>
+                    <div
+                        class="flex items-center justify-center bg-[#FBF8F1]/40 p-6"
+                        style="min-height: 400px;"
+                    >
+                        <img
+                            :src="document.preview_url"
+                            :alt="document.original_name"
+                            class="max-h-[70vh] max-w-full rounded-lg border border-slate-200/80 object-contain shadow-md"
+                        />
+                    </div>
+                </template>
+
+                <!-- Text -->
+                <template v-else-if="document.preview_type === 'text'">
+                    <div class="flex items-center gap-2 border-b border-slate-100 bg-[#FBF8F1]/60 px-4 py-2.5">
+                        <FileText class="h-4 w-4 text-[#B88B28]" />
+                        <span class="text-xs font-semibold uppercase tracking-wider text-slate-600">
+                            Text File
+                        </span>
+                    </div>
+                    <div class="p-6" style="min-height: 400px;">
+                        <p v-if="loadingText" class="text-sm text-slate-500">
+                            Loading...
+                        </p>
+                        <pre
+                            v-else
+                            class="whitespace-pre-wrap font-mono text-sm leading-relaxed text-[#0F1F42]"
+                        >{{ textContent }}</pre>
+                    </div>
+                </template>
+
+                <!-- Unsupported -->
+                <template v-else>
+                    <div
+                        class="flex flex-col items-center justify-center gap-4 p-12"
+                        style="min-height: 300px;"
+                    >
+                        <div
+                            class="flex h-16 w-16 items-center justify-center rounded-2xl"
+                            :class="categoryStyle[document.category] ?? categoryStyle.other"
+                        >
+                            <component
+                                :is="categoryIcon[document.category] ?? categoryIcon.other"
+                                class="h-8 w-8"
+                            />
+                        </div>
+                        <div class="max-w-md text-center">
+                            <p class="font-serif text-lg font-semibold text-[#0F1F42]">
+                                Preview not available for
+                                {{ unsupportedExtensions[document.mime_type] ?? document.mime_type }}
+                            </p>
+                            <p class="mt-1.5 text-sm text-slate-500">
+                                This file type cannot be previewed in the browser.
+                                Download it to open with the appropriate application.
+                            </p>
+                        </div>
+                        <a
+                            :href="document.download_url"
+                            class="inline-flex items-center gap-2 rounded-md bg-[#D4A843] px-5 py-2.5 text-sm font-semibold text-[#0F1F42] shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:bg-[#E0B756] hover:shadow-lg hover:shadow-[#D4A843]/20 active:translate-y-0 active:scale-95"
+                        >
+                            <Download class="h-4 w-4" />
+                            Download File
+                        </a>
+                    </div>
+                </template>
+            </div>
         </div>
     </div>
 </template>

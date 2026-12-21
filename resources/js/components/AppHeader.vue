@@ -50,8 +50,7 @@ const page = usePage();
 const auth = computed(() => page.props.auth);
 const { isCurrentUrl, whenCurrentUrl } = useCurrentUrl();
 
-const activeItemStyles =
-    'text-neutral-900 dark:bg-neutral-800 dark:text-neutral-100';
+const activeItemStyles = 'bg-[#D4A843]/15 text-[#0F1F42] font-semibold';
 
 const mainNavItems: NavItem[] = [
     {
@@ -76,8 +75,10 @@ const rightNavItems: NavItem[] = [
 </script>
 
 <template>
-    <div>
-        <div class="border-b border-sidebar-border/80">
+    <div class="sticky top-0 z-40">
+        <div
+            class="border-b border-slate-200/80 bg-[#FBF8F1]/95 backdrop-blur-md"
+        >
             <div class="mx-auto flex h-16 items-center px-4 md:max-w-7xl">
                 <!-- Mobile Menu -->
                 <div class="lg:hidden">
@@ -86,18 +87,21 @@ const rightNavItems: NavItem[] = [
                             <Button
                                 variant="ghost"
                                 size="icon"
-                                class="mr-2 h-9 w-9"
+                                class="mr-2 h-9 w-9 text-[#0F1F42] hover:bg-[#D4A843]/15"
                             >
                                 <Menu class="h-5 w-5" />
                             </Button>
                         </SheetTrigger>
-                        <SheetContent side="left" class="w-[300px] p-6">
-                            <SheetTitle class="sr-only"
-                                >Navigation menu</SheetTitle
-                            >
-                            <SheetHeader class="flex justify-start text-left">
+                        <SheetContent
+                            side="left"
+                            class="w-[300px] border-r border-slate-200 bg-[#FBF8F1] p-6 text-[#0F1F42]"
+                        >
+                            <SheetTitle class="sr-only">
+                                Navigation menu
+                            </SheetTitle>
+                            <SheetHeader data-no-motion class="flex justify-start text-left">
                                 <AppLogoIcon
-                                    class="size-6 fill-current text-black dark:text-white"
+                                    class="size-6 fill-current text-[#0F1F42]"
                                 />
                             </SheetHeader>
                             <div
@@ -108,7 +112,7 @@ const rightNavItems: NavItem[] = [
                                         v-for="item in mainNavItems"
                                         :key="item.title"
                                         :href="item.href"
-                                        class="flex items-center gap-x-3 rounded-lg px-3 py-2 text-sm font-medium hover:bg-accent"
+                                        class="flex items-center gap-x-3 rounded-lg px-3 py-2 text-sm font-medium text-slate-600 transition-colors hover:bg-[#D4A843]/10 hover:text-[#0F1F42]"
                                         :class="
                                             whenCurrentUrl(
                                                 item.href,
@@ -131,7 +135,7 @@ const rightNavItems: NavItem[] = [
                                         :href="toUrl(item.href)"
                                         target="_blank"
                                         rel="noopener noreferrer"
-                                        class="flex items-center space-x-2 text-sm font-medium"
+                                        class="flex items-center space-x-2 text-sm font-medium text-slate-600 hover:text-[#0F1F42]"
                                     >
                                         <component
                                             v-if="item.icon"
@@ -168,7 +172,7 @@ const rightNavItems: NavItem[] = [
                                             item.href,
                                             activeItemStyles,
                                         ),
-                                        'h-9 cursor-pointer px-3',
+                                        'h-9 cursor-pointer bg-transparent px-3 text-slate-600 hover:bg-[#D4A843]/10 hover:text-[#0F1F42]',
                                     ]"
                                     :href="item.href"
                                 >
@@ -181,7 +185,7 @@ const rightNavItems: NavItem[] = [
                                 </Link>
                                 <div
                                     v-if="isCurrentUrl(item.href)"
-                                    class="absolute bottom-0 left-0 h-0.5 w-full translate-y-px bg-black dark:bg-white"
+                                    class="absolute bottom-0 left-0 h-0.5 w-full translate-y-px bg-[#D4A843]"
                                 ></div>
                             </NavigationMenuItem>
                         </NavigationMenuList>
@@ -193,7 +197,7 @@ const rightNavItems: NavItem[] = [
                         <Button
                             variant="ghost"
                             size="icon"
-                            class="group h-9 w-9 cursor-pointer"
+                            class="group h-9 w-9 cursor-pointer text-[#0F1F42] hover:bg-[#D4A843]/15"
                         >
                             <Search
                                 class="size-5 opacity-80 group-hover:opacity-100"
@@ -212,7 +216,7 @@ const rightNavItems: NavItem[] = [
                                                 variant="ghost"
                                                 size="icon"
                                                 as-child
-                                                class="group h-9 w-9 cursor-pointer"
+                                                class="group h-9 w-9 cursor-pointer text-[#0F1F42] hover:bg-[#D4A843]/15"
                                             >
                                                 <a
                                                     :href="toUrl(item.href)"
@@ -243,10 +247,10 @@ const rightNavItems: NavItem[] = [
                             <Button
                                 variant="ghost"
                                 size="icon"
-                                class="relative size-10 w-auto rounded-full p-1 focus-within:ring-2 focus-within:ring-primary"
+                                class="relative size-10 w-auto rounded-full p-1 focus-within:ring-2 focus-within:ring-[#D4A843]"
                             >
                                 <Avatar
-                                    class="size-8 overflow-hidden rounded-full"
+                                    class="size-8 overflow-hidden rounded-full border border-[#D4A843]/40"
                                 >
                                     <AvatarImage
                                         v-if="auth.user.avatar"
@@ -254,14 +258,17 @@ const rightNavItems: NavItem[] = [
                                         :alt="auth.user.name"
                                     />
                                     <AvatarFallback
-                                        class="rounded-lg bg-neutral-200 font-semibold text-black dark:bg-neutral-700 dark:text-white"
+                                        class="rounded-lg bg-[#0F1F42] font-semibold text-[#D4A843]"
                                     >
                                         {{ getInitials(auth.user?.name) }}
                                     </AvatarFallback>
                                 </Avatar>
                             </Button>
                         </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end" class="w-56">
+                        <DropdownMenuContent
+                            align="end"
+                            class="w-56 border-slate-200 bg-white"
+                        >
                             <UserMenuContent :user="auth.user" />
                         </DropdownMenuContent>
                     </DropdownMenu>
@@ -271,10 +278,10 @@ const rightNavItems: NavItem[] = [
 
         <div
             v-if="props.breadcrumbs.length > 1"
-            class="flex w-full border-b border-sidebar-border/70"
+            class="flex w-full border-b border-slate-200/70 bg-[#FBF8F1]/80 backdrop-blur-md"
         >
             <div
-                class="mx-auto flex h-12 w-full items-center justify-start px-4 text-neutral-500 md:max-w-7xl"
+                class="mx-auto flex h-12 w-full items-center justify-start px-4 text-slate-500 md:max-w-7xl"
             >
                 <Breadcrumbs :breadcrumbs="breadcrumbs" />
             </div>

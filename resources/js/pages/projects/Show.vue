@@ -7,13 +7,13 @@ import {
     Circle,
     Clock,
     FolderKanban,
-    MoreHorizontal,
     Plus,
     Trash2,
     Target,
     Pencil,
 } from "lucide-vue-next";
 import { computed, ref } from "vue";
+import DatePicker from '@/components/DatePicker.vue';
 
 interface Task {
     id: number;
@@ -33,6 +33,12 @@ interface Note {
     created_at: string;
 }
 
+interface Stage {
+    id: number;
+    name: string;
+    position: number;
+}
+
 interface Project {
     id: number;
     name: string;
@@ -42,12 +48,6 @@ interface Project {
     tasks: Task[];
     notes: Note[];
     stages: Stage[];
-}
-
-interface Stage {
-    id: number;
-    name: string;
-    position: number;
 }
 
 interface Group {
@@ -66,9 +66,9 @@ const importanceLabel: Record<number, string> = {
     3: "High",
 };
 const importanceStyle: Record<number, string> = {
-    1: "bg-green-500/15 text-green-400",
-    2: "bg-yellow-500/15 text-yellow-400",
-    3: "bg-red-500/15 text-red-400",
+    1: "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-600/20",
+    2: "bg-[#D4A843]/15 text-[#9C731B] ring-1 ring-[#D4A843]/30",
+    3: "bg-rose-50 text-rose-700 ring-1 ring-rose-600/20",
 };
 
 const statusIcon: Record<Task["status"], any> = {
@@ -78,9 +78,9 @@ const statusIcon: Record<Task["status"], any> = {
 };
 
 const statusStyle: Record<Task["status"], string> = {
-    todo: "text-muted-foreground",
-    in_progress: "text-primary",
-    done: "text-green-500",
+    todo: "text-slate-400 hover:text-[#0F1F42]",
+    in_progress: "text-[#B88B28]",
+    done: "text-emerald-600",
 };
 
 const taskForm = useForm({
@@ -246,7 +246,7 @@ function toggleDependency(task: Task, otherId: number, event: Event) {
     const has = (task.dependencies ?? []).some((d) => d.id === otherId);
 
     const onError = (errors: Record<string, string>) => {
-        el.checked = has; // kembalikan ke kondisi yang sesuai data server
+        el.checked = has;
         alert(errors.depends_on_task_id ?? "Failed to update dependency.");
     };
 
@@ -269,469 +269,506 @@ function toggleDependency(task: Task, otherId: number, event: Event) {
 </script>
 
 <template>
-    <Head :title="project.name" />
+    <Head :title="`${project.name} — StudySync`" />
 
-    <div class="mx-auto w-full max-w-5xl space-y-6 p-6">
-        <!-- Back + actions -->
-        <div class="flex items-center justify-between">
-            <Link
-                href="/projects"
-                class="flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
-            >
-                <ArrowLeft class="h-4 w-4" />
-                Back to Projects
-            </Link>
-            <button
-                @click="removeProject"
-                class="flex items-center gap-1.5 rounded-lg border border-red-500/30 px-3 py-1.5 text-xs text-red-400 hover:bg-red-500/10 transition-colors"
-            >
-                <Trash2 class="h-3.5 w-3.5" />
-                Delete Project
-            </button>
-        </div>
-
-        <!-- Project header -->
-        <div class="rounded-xl border bg-card p-6 space-y-4">
-            <div class="flex items-start justify-between gap-4">
-                <div class="flex items-center gap-3">
-                    <div
-                        class="flex h-12 w-12 items-center justify-center rounded-xl bg-primary/15"
-                    >
-                        <FolderKanban class="h-6 w-6 text-primary" />
-                    </div>
-                    <div>
-                        <h1 class="text-xl font-bold">{{ project.name }}</h1>
-                        <p
-                            v-if="project.description"
-                            class="text-sm text-muted-foreground"
-                        >
-                            {{ project.description }}
-                        </p>
-                    </div>
-                </div>
-                <span
-                    class="rounded-full px-3 py-1 text-xs font-medium shrink-0"
-                    :class="
-                        project.status === 'completed'
-                            ? 'bg-green-500/15 text-green-400'
-                            : project.status === 'archived'
-                              ? 'bg-muted text-muted-foreground'
-                              : 'bg-primary/15 text-primary'
-                    "
+    <div class="min-h-screen bg-[#FBF8F1] text-[#111D35]">
+        <div class="mx-auto w-full max-w-5xl space-y-6 p-6">
+            <!-- Back + actions -->
+            <div class="flex items-center justify-between">
+                <Link
+                    href="/projects"
+                    class="inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 transition-colors hover:text-[#0F1F42]"
                 >
-                    {{
-                        project.status === "active"
-                            ? "In Progress"
-                            : project.status.charAt(0).toUpperCase() +
-                              project.status.slice(1)
-                    }}
-                </span>
+                    <ArrowLeft class="h-4 w-4" />
+                    Back to Projects
+                </Link>
+                <button
+                    type="button"
+                    @click="removeProject"
+                    class="inline-flex items-center gap-1.5 rounded-md border border-rose-200 bg-white px-3 py-1.5 text-xs font-medium text-rose-600 transition-colors hover:bg-rose-50"
+                >
+                    <Trash2 class="h-3.5 w-3.5" />
+                    Delete Project
+                </button>
             </div>
 
-            <!-- Progress -->
-            <div class="space-y-2">
-                <div class="flex items-center justify-between text-sm">
-                    <span class="text-muted-foreground">Progress</span>
-                    <span class="font-medium"
-                        >{{ doneTasks }}/{{ totalTasks }} tasks ({{
-                            progress
-                        }}%)</span
-                    >
-                </div>
-                <div class="h-2 w-full overflow-hidden rounded-full bg-muted">
-                    <div
-                        class="h-full rounded-full bg-primary transition-all duration-500"
-                        :style="{ width: progress + '%' }"
-                    />
-                </div>
-            </div>
-
-            <!-- Meta -->
-            <div class="flex items-center gap-4 text-xs text-muted-foreground">
-                <div class="flex items-center gap-1">
-                    <CalendarDays class="h-3.5 w-3.5" />
-                    <span>Due: {{ formatDue(project.due_date) }}</span>
-                </div>
-            </div>
-        </div>
-
-        <!-- Tabs -->
-        <div class="flex gap-1 rounded-lg border bg-card p-1 w-fit">
-            <button
-                @click="activeTab = 'tasks'"
-                class="rounded-md px-4 py-1.5 text-sm transition-colors"
-                :class="
-                    activeTab === 'tasks'
-                        ? 'bg-primary text-primary-foreground font-medium'
-                        : 'text-muted-foreground hover:text-foreground'
-                "
+            <!-- Project header -->
+            <div
+                class="space-y-4 rounded-xl border border-slate-200/80 bg-white p-6 shadow-sm shadow-slate-900/5"
             >
-                Tasks ({{ totalTasks }})
-            </button>
-            <button
-                @click="activeTab = 'notes'"
-                class="rounded-md px-4 py-1.5 text-sm transition-colors"
-                :class="
-                    activeTab === 'notes'
-                        ? 'bg-primary text-primary-foreground font-medium'
-                        : 'text-muted-foreground hover:text-foreground'
-                "
-            >
-                Notes ({{ project.notes.length }})
-            </button>
-        </div>
-
-        <!-- Tasks tab -->
-        <div v-if="activeTab === 'tasks'" class="space-y-3">
-            <!-- Add task form -->
-            <div class="rounded-xl border bg-card p-4 space-y-3">
-                <h2 class="text-sm font-semibold">Add Task</h2>
-                <div class="flex flex-wrap gap-3">
-                    <input
-                        v-model="taskForm.title"
-                        placeholder="Task title"
-                        class="flex-1 min-w-48 rounded-lg border bg-transparent px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
-                        @keydown.enter="addTask"
-                    />
-                    <select
-                        v-model.number="taskForm.importance"
-                        class="rounded-lg border bg-card px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
-                    >
-                        <option :value="1">Low</option>
-                        <option :value="2">Medium</option>
-                        <option :value="3">High</option>
-                    </select>
-                    <input
-                        v-model="taskForm.due_at"
-                        type="datetime-local"
-                        class="rounded-lg border bg-card px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
-                    />
-                    <select
-                        v-if="stages.length"
-                        v-model="taskForm.stage_id"
-                        class="rounded-lg border bg-card px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
-                    >
-                        <option :value="null">No stage</option>
-                        <option v-for="s in stages" :key="s.id" :value="s.id">
-                            {{ s.name }}
-                        </option>
-                    </select>
-                    <button
-                        @click="addTask"
-                        :disabled="taskForm.processing"
-                        class="flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
-                    >
-                        <Plus class="h-4 w-4" />
-                        Add
-                    </button>
-                </div>
-                <p v-if="taskForm.errors.title" class="text-xs text-red-500">
-                    {{ taskForm.errors.title }}
-                </p>
-            </div>
-
-            <!-- Task list, dikelompokkan per tahapan -->
-            <p
-                v-if="project.tasks.length === 0 && stages.length === 0"
-                class="text-sm text-muted-foreground"
-            >
-                No tasks yet. Add one above.
-            </p>
-
-            <div v-for="g in groups" :key="g.id ?? 'none'" class="space-y-2">
-                <div v-if="stages.length" class="space-y-1.5 pt-2">
-                    <div class="flex items-center justify-between">
-                        <div class="flex items-center gap-2">
-                            <h3 class="text-sm font-semibold">{{ g.name }}</h3>
-                            <span class="text-xs text-muted-foreground">
-                                {{ doneCount(g) }}/{{ g.tasks.length }} done
-                            </span>
+                <div class="flex items-start justify-between gap-4">
+                    <div class="flex items-center gap-3.5">
+                        <div
+                            class="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-[#D4A843]/30 bg-[#D4A843]/10 text-[#B88B28]"
+                        >
+                            <FolderKanban class="h-6 w-6" />
                         </div>
-                        <div v-if="g.id" class="flex items-center gap-1">
-                            <button
-                                @click="renameStage(g)"
-                                class="rounded p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground"
-                                title="Rename stage"
+                        <div>
+                            <div
+                                class="mb-1 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-[#B88B28]"
                             >
-                                <Pencil class="h-3.5 w-3.5" />
-                            </button>
-                            <button
-                                @click="removeStage(g)"
-                                class="rounded p-1.5 text-muted-foreground hover:text-red-400"
-                                title="Delete stage"
+                                <span class="h-[1px] w-4 bg-[#B88B28]"></span>
+                                Detail Project
+                            </div>
+                            <h1
+                                class="font-serif text-2xl font-semibold text-[#0F1F42]"
                             >
-                                <Trash2 class="h-3.5 w-3.5" />
-                            </button>
+                                {{ project.name }}
+                            </h1>
+                            <p
+                                v-if="project.description"
+                                class="mt-0.5 text-sm text-slate-600"
+                            >
+                                {{ project.description }}
+                            </p>
                         </div>
                     </div>
-                    <div
-                        class="h-1 w-full overflow-hidden rounded-full bg-muted"
+                    <span
+                        class="shrink-0 rounded-full px-3 py-1 text-xs font-medium"
+                        :class="
+                            project.status === 'completed'
+                                ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-600/20'
+                                : project.status === 'archived'
+                                  ? 'bg-slate-100 text-slate-600'
+                                  : 'bg-[#D4A843]/15 text-[#9C731B] ring-1 ring-[#D4A843]/30'
+                        "
                     >
+                        {{
+                            project.status === "active"
+                                ? "In Progress"
+                                : project.status.charAt(0).toUpperCase() +
+                                  project.status.slice(1)
+                        }}
+                    </span>
+                </div>
+
+                <!-- Progress -->
+                <div class="space-y-2">
+                    <div class="flex items-center justify-between text-sm">
+                        <span class="text-slate-500">Progress</span>
+                        <span class="font-medium text-[#0F1F42]">
+                            {{ doneTasks }}/{{ totalTasks }} tasks ({{ progress }}%)
+                        </span>
+                    </div>
+                    <div class="h-2 w-full overflow-hidden rounded-full bg-slate-100">
                         <div
-                            class="h-full rounded-full bg-primary transition-all"
-                            :style="{
-                                width:
-                                    (g.tasks.length
-                                        ? (doneCount(g) / g.tasks.length) * 100
-                                        : 0) + '%',
-                            }"
+                            class="h-full rounded-full bg-[#D4A843] transition-all duration-500"
+                            :style="{ width: progress + '%' }"
                         />
                     </div>
-                    <p
-                        v-if="g.tasks.length === 0"
-                        class="text-xs text-muted-foreground"
-                    >
-                        No tasks in this stage yet.
-                    </p>
                 </div>
 
-                <div
-                    v-for="t in g.tasks"
-                    :key="t.id"
-                    class="rounded-xl border bg-card transition-colors hover:border-primary/30"
+                <!-- Meta -->
+                <div class="flex items-center gap-4 border-t border-slate-100 pt-3 text-xs text-slate-500">
+                    <div class="flex items-center gap-1.5">
+                        <CalendarDays class="h-3.5 w-3.5 text-[#B88B28]" />
+                        <span>Due: {{ formatDue(project.due_date) }}</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Tabs -->
+            <div class="flex w-fit gap-1 rounded-lg border border-slate-200/80 bg-white p-1">
+                <button
+                    type="button"
+                    @click="activeTab = 'tasks'"
+                    class="rounded-md px-4 py-1.5 text-sm transition-colors"
+                    :class="
+                        activeTab === 'tasks'
+                            ? 'bg-[#0F1F42] font-medium text-[#E0B756]'
+                            : 'text-slate-600 hover:bg-[#FBF8F1] hover:text-[#0F1F42]'
+                    "
                 >
-                    <div class="flex items-center gap-3 p-4">
-                        <button
-                            @click="
-                                setStatus(
-                                    t,
-                                    t.status === 'done'
-                                        ? 'todo'
-                                        : t.status === 'todo'
-                                          ? 'in_progress'
-                                          : 'done',
-                                )
-                            "
-                            :disabled="isBlocked(t)"
-                            class="shrink-0 transition-colors disabled:cursor-not-allowed disabled:opacity-40"
-                            :class="statusStyle[t.status]"
-                            :title="
-                                isBlocked(t)
-                                    ? `Waiting for: ${waitingFor(t)}`
-                                    : ''
-                            "
+                    Tasks ({{ totalTasks }})
+                </button>
+                <button
+                    type="button"
+                    @click="activeTab = 'notes'"
+                    class="rounded-md px-4 py-1.5 text-sm transition-colors"
+                    :class="
+                        activeTab === 'notes'
+                            ? 'bg-[#0F1F42] font-medium text-[#E0B756]'
+                            : 'text-slate-600 hover:bg-[#FBF8F1] hover:text-[#0F1F42]'
+                    "
+                >
+                    Notes ({{ project.notes.length }})
+                </button>
+            </div>
+
+            <!-- Tasks tab -->
+            <div v-if="activeTab === 'tasks'" class="space-y-3">
+                <!-- Add task form -->
+                <div
+                    class="space-y-3 rounded-xl border border-slate-200/80 bg-white p-4 shadow-sm shadow-slate-900/5"
+                >
+                    <h2 class="font-serif text-base font-semibold text-[#0F1F42]">
+                        Add Task
+                    </h2>
+                    <div class="flex flex-wrap gap-3">
+                        <input
+                            v-model="taskForm.title"
+                            placeholder="Task title"
+                            class="min-w-48 flex-1 rounded-md border border-slate-200 bg-[#FBF8F1]/60 px-3 py-2 text-sm text-[#111D35] placeholder:text-slate-400 focus:border-[#D4A843] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#D4A843]/25"
+                            @keydown.enter="addTask"
+                        />
+                        <select
+                            v-model.number="taskForm.importance"
+                            class="rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-[#111D35] focus:border-[#D4A843] focus:outline-none focus:ring-2 focus:ring-[#D4A843]/25"
                         >
-                            <component
-                                :is="statusIcon[t.status]"
-                                class="h-5 w-5"
-                            />
-                        </button>
-
-                        <div class="min-w-0 flex-1">
-                            <p
-                                class="truncate text-sm font-medium"
-                                :class="{
-                                    'text-muted-foreground line-through':
-                                        t.status === 'done',
-                                }"
-                            >
-                                {{ t.title }}
-                            </p>
-                            <p class="text-xs text-muted-foreground">
-                                {{ formatDue(t.due_at) }}
-                                <span v-if="isBlocked(t)">
-                                    · Waiting for: {{ waitingFor(t) }}</span
-                                >
-                            </p>
-                        </div>
-
-                        <span
-                            v-if="isBlocked(t)"
-                            class="shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground"
-                        >
-                            Blocked
-                        </span>
-
-                        <span
-                            class="shrink-0 rounded-full px-2 py-0.5 text-xs font-medium"
-                            :class="importanceStyle[t.importance]"
-                        >
-                            {{ importanceLabel[t.importance] }}
-                        </span>
-
+                            <option :value="1">Low</option>
+                            <option :value="2">Medium</option>
+                            <option :value="3">High</option>
+                        </select>
+                        <DatePicker
+                            v-model="taskForm.due_at"
+                            with-time
+                            class="rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-[#111D35] focus:border-[#D4A843] focus:outline-none focus:ring-2 focus:ring-[#D4A843]/25"
+                        />
                         <select
                             v-if="stages.length"
-                            :value="t.stage_id ?? ''"
-                            @change="
-                                moveTask(
-                                    t,
-                                    ($event.target as HTMLSelectElement).value,
-                                )
-                            "
-                            class="shrink-0 rounded-lg border bg-card px-2 py-1 text-xs focus:outline-none focus:ring-2 focus:ring-primary"
-                            title="Move to stage"
+                            v-model="taskForm.stage_id"
+                            class="rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-[#111D35] focus:border-[#D4A843] focus:outline-none focus:ring-2 focus:ring-[#D4A843]/25"
                         >
-                            <option value="">No stage</option>
-                            <option
-                                v-for="s in stages"
-                                :key="s.id"
-                                :value="s.id"
-                            >
+                            <option :value="null">No stage</option>
+                            <option v-for="s in stages" :key="s.id" :value="s.id">
                                 {{ s.name }}
                             </option>
                         </select>
-
-                        <select
-                            :value="t.status"
-                            :disabled="isBlocked(t)"
-                            @change="
-                                setStatus(
-                                    t,
-                                    ($event.target as HTMLSelectElement)
-                                        .value as Task['status'],
-                                )
-                            "
-                            class="shrink-0 rounded-lg border bg-card px-2 py-1 text-xs focus:outline-none focus:ring-2 focus:ring-primary disabled:cursor-not-allowed disabled:opacity-50"
-                        >
-                            <option value="todo">To do</option>
-                            <option value="in_progress">In Progress</option>
-                            <option value="done">Done</option>
-                        </select>
-
-                        <Link
-                            v-if="t.status !== 'done' && !isBlocked(t)"
-                            :href="`/focus/${t.id}`"
-                            class="shrink-0 text-muted-foreground transition-colors hover:text-primary"
-                            title="Focus on this task"
-                        >
-                            <Target class="h-4 w-4" />
-                        </Link>
-
                         <button
-                            @click="removeTask(t)"
-                            class="shrink-0 text-muted-foreground transition-colors hover:text-red-400"
+                            type="button"
+                            @click="addTask"
+                            :disabled="taskForm.processing"
+                            class="inline-flex items-center gap-2 rounded-md bg-[#D4A843] px-4 py-2 text-sm font-semibold text-[#0F1F42] transition-colors hover:bg-[#E0B756] disabled:opacity-50"
+                        >
+                            <Plus class="h-4 w-4" />
+                            Add
+                        </button>
+                    </div>
+                    <p v-if="taskForm.errors.title" class="text-xs text-rose-600">
+                        {{ taskForm.errors.title }}
+                    </p>
+                </div>
+
+                <!-- Task list, dikelompokkan per tahapan -->
+                <p
+                    v-if="project.tasks.length === 0 && stages.length === 0"
+                    class="rounded-xl border border-dashed border-slate-300 bg-white/70 p-6 text-center text-sm text-slate-500"
+                >
+                    No tasks yet. Add one above.
+                </p>
+
+                <div v-for="g in groups" :key="g.id ?? 'none'" class="space-y-2">
+                    <div v-if="stages.length" class="space-y-1.5 pt-2">
+                        <div class="flex items-center justify-between">
+                            <div class="flex items-center gap-2">
+                                <h3 class="font-serif text-base font-semibold text-[#0F1F42]">
+                                    {{ g.name }}
+                                </h3>
+                                <span class="text-xs text-slate-500">
+                                    {{ doneCount(g) }}/{{ g.tasks.length }} done
+                                </span>
+                            </div>
+                            <div v-if="g.id" class="flex items-center gap-1">
+                                <button
+                                    type="button"
+                                    @click="renameStage(g)"
+                                    class="rounded p-1.5 text-slate-500 transition-colors hover:bg-white hover:text-[#0F1F42]"
+                                    title="Rename stage"
+                                >
+                                    <Pencil class="h-3.5 w-3.5" />
+                                </button>
+                                <button
+                                    type="button"
+                                    @click="removeStage(g)"
+                                    class="rounded p-1.5 text-slate-500 transition-colors hover:bg-rose-50 hover:text-rose-600"
+                                    title="Delete stage"
+                                >
+                                    <Trash2 class="h-3.5 w-3.5" />
+                                </button>
+                            </div>
+                        </div>
+                        <div class="h-1 w-full overflow-hidden rounded-full bg-slate-200/80">
+                            <div
+                                class="h-full rounded-full bg-[#D4A843] transition-all"
+                                :style="{
+                                    width:
+                                        (g.tasks.length
+                                            ? (doneCount(g) / g.tasks.length) * 100
+                                            : 0) + '%',
+                                }"
+                            />
+                        </div>
+                        <p
+                            v-if="g.tasks.length === 0"
+                            class="text-xs text-slate-500"
+                        >
+                            No tasks in this stage yet.
+                        </p>
+                    </div>
+
+                    <div
+                        v-for="t in g.tasks"
+                        :key="t.id"
+                        class="rounded-xl border border-slate-200/80 bg-white shadow-sm shadow-slate-900/5 transition-colors hover:border-[#D4A843]/50"
+                    >
+                        <div class="flex flex-wrap items-center gap-3 p-4 sm:flex-nowrap">
+                            <button
+                                type="button"
+                                @click="
+                                    setStatus(
+                                        t,
+                                        t.status === 'done'
+                                            ? 'todo'
+                                            : t.status === 'todo'
+                                              ? 'in_progress'
+                                              : 'done',
+                                    )
+                                "
+                                :disabled="isBlocked(t)"
+                                class="shrink-0 transition-colors disabled:cursor-not-allowed disabled:opacity-40"
+                                :class="statusStyle[t.status]"
+                                :title="
+                                    isBlocked(t)
+                                        ? `Waiting for: ${waitingFor(t)}`
+                                        : ''
+                                "
+                            >
+                                <component
+                                    :is="statusIcon[t.status]"
+                                    class="h-5 w-5"
+                                />
+                            </button>
+
+                            <div class="min-w-0 flex-1">
+                                <p
+                                    class="truncate text-sm font-medium text-[#0F1F42]"
+                                    :class="{
+                                        'text-slate-400 line-through':
+                                            t.status === 'done',
+                                    }"
+                                >
+                                    {{ t.title }}
+                                </p>
+                                <p class="text-xs text-slate-500">
+                                    {{ formatDue(t.due_at) }}
+                                    <span v-if="isBlocked(t)">
+                                        · Waiting for: {{ waitingFor(t) }}</span
+                                    >
+                                </p>
+                            </div>
+
+                            <span
+                                v-if="isBlocked(t)"
+                                class="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600"
+                            >
+                                Blocked
+                            </span>
+
+                            <span
+                                class="shrink-0 rounded-full px-2 py-0.5 text-xs font-medium"
+                                :class="importanceStyle[t.importance]"
+                            >
+                                {{ importanceLabel[t.importance] }}
+                            </span>
+
+                            <select
+                                v-if="stages.length"
+                                :value="t.stage_id ?? ''"
+                                @change="
+                                    moveTask(
+                                        t,
+                                        ($event.target as HTMLSelectElement).value,
+                                    )
+                                "
+                                class="shrink-0 rounded-md border border-slate-200 bg-white px-2 py-1 text-xs text-[#111D35] focus:border-[#D4A843] focus:outline-none focus:ring-2 focus:ring-[#D4A843]/25"
+                                title="Move to stage"
+                            >
+                                <option value="">No stage</option>
+                                <option
+                                    v-for="s in stages"
+                                    :key="s.id"
+                                    :value="s.id"
+                                >
+                                    {{ s.name }}
+                                </option>
+                            </select>
+
+                            <select
+                                :value="t.status"
+                                :disabled="isBlocked(t)"
+                                @change="
+                                    setStatus(
+                                        t,
+                                        ($event.target as HTMLSelectElement)
+                                            .value as Task['status'],
+                                    )
+                                "
+                                class="shrink-0 rounded-md border border-slate-200 bg-white px-2 py-1 text-xs text-[#111D35] focus:border-[#D4A843] focus:outline-none focus:ring-2 focus:ring-[#D4A843]/25 disabled:cursor-not-allowed disabled:opacity-50"
+                            >
+                                <option value="todo">To do</option>
+                                <option value="in_progress">In Progress</option>
+                                <option value="done">Done</option>
+                            </select>
+
+                            <Link
+                                v-if="t.status !== 'done' && !isBlocked(t)"
+                                :href="`/focus/${t.id}`"
+                                class="shrink-0 text-slate-400 transition-colors hover:text-[#B88B28]"
+                                title="Focus on this task"
+                            >
+                                <Target class="h-4 w-4" />
+                            </Link>
+
+                            <button
+                                type="button"
+                                @click="removeTask(t)"
+                                class="shrink-0 text-slate-400 transition-colors hover:text-rose-600"
+                            >
+                                <Trash2 class="h-4 w-4" />
+                            </button>
+                        </div>
+
+                        <details
+                            v-if="project.tasks.length > 1"
+                            class="border-t border-slate-100 px-4 py-2 text-xs"
+                        >
+                            <summary class="cursor-pointer text-slate-500 hover:text-[#0F1F42]">
+                                Depends on ({{ t.dependencies?.length ?? 0 }})
+                            </summary>
+                            <div class="mt-2 space-y-1.5">
+                                <label
+                                    v-for="o in project.tasks.filter(
+                                        (x) => x.id !== t.id,
+                                    )"
+                                    :key="o.id"
+                                    class="flex items-center gap-2 text-slate-700"
+                                >
+                                    <input
+                                        type="checkbox"
+                                        class="rounded border-slate-300 text-[#0F1F42] focus:ring-[#D4A843]"
+                                        :checked="
+                                            (t.dependencies ?? []).some(
+                                                (d) => d.id === o.id,
+                                            )
+                                        "
+                                        @change="toggleDependency(t, o.id, $event)"
+                                    />
+                                    <span
+                                        :class="{
+                                            'text-slate-400 line-through':
+                                                o.status === 'done',
+                                        }"
+                                        >{{ o.title }}</span
+                                    >
+                                </label>
+                            </div>
+                        </details>
+                    </div>
+                </div>
+
+                <!-- Tambah tahapan -->
+                <div class="flex gap-2 pt-2">
+                    <input
+                        v-model="stageForm.name"
+                        placeholder="New stage name (e.g. Design, Testing)"
+                        class="flex-1 rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-[#111D35] placeholder:text-slate-400 focus:border-[#D4A843] focus:outline-none focus:ring-2 focus:ring-[#D4A843]/25"
+                        @keydown.enter="addStage"
+                    />
+                    <button
+                        type="button"
+                        @click="addStage"
+                        class="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3.5 py-2 text-sm font-medium text-[#0F1F42] transition-colors hover:border-[#D4A843]/60 hover:bg-[#FBF8F1]"
+                    >
+                        <Plus class="h-4 w-4 text-[#B88B28]" />
+                        Add stage
+                    </button>
+                </div>
+            </div>
+
+            <!-- Notes tab -->
+            <div v-if="activeTab === 'notes'" class="space-y-3">
+                <!-- Add note form -->
+                <div
+                    class="space-y-3 rounded-xl border border-slate-200/80 bg-white p-4 shadow-sm shadow-slate-900/5"
+                >
+                    <h2 class="font-serif text-base font-semibold text-[#0F1F42]">
+                        Add Note
+                    </h2>
+                    <input
+                        v-model="noteForm.title"
+                        placeholder="Note title"
+                        class="w-full rounded-md border border-slate-200 bg-[#FBF8F1]/60 px-3 py-2 text-sm text-[#111D35] placeholder:text-slate-400 focus:border-[#D4A843] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#D4A843]/25"
+                    />
+                    <textarea
+                        v-model="noteForm.content"
+                        placeholder="Note content (optional)"
+                        rows="3"
+                        class="w-full rounded-md border border-slate-200 bg-[#FBF8F1]/60 px-3 py-2 text-sm text-[#111D35] placeholder:text-slate-400 focus:border-[#D4A843] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#D4A843]/25"
+                    />
+                    <div class="flex flex-wrap items-center justify-between gap-3">
+                        <select
+                            v-model="noteForm.task_id"
+                            class="rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-[#111D35] focus:border-[#D4A843] focus:outline-none focus:ring-2 focus:ring-[#D4A843]/25"
+                        >
+                            <option :value="null">Not linked to a task</option>
+                            <option
+                                v-for="t in project.tasks"
+                                :key="t.id"
+                                :value="t.id"
+                            >
+                                {{ t.title }}
+                            </option>
+                        </select>
+                        <button
+                            type="button"
+                            @click="addNote"
+                            :disabled="noteForm.processing"
+                            class="inline-flex items-center gap-2 rounded-md bg-[#D4A843] px-4 py-2 text-sm font-semibold text-[#0F1F42] transition-colors hover:bg-[#E0B756] disabled:opacity-50"
+                        >
+                            <Plus class="h-4 w-4" />
+                            Add Note
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Note list -->
+                <p
+                    v-if="project.notes.length === 0"
+                    class="rounded-xl border border-dashed border-slate-300 bg-white/70 p-6 text-center text-sm text-slate-500"
+                >
+                    No notes yet.
+                </p>
+
+                <div
+                    v-for="n in project.notes"
+                    :key="n.id"
+                    class="space-y-2 rounded-xl border border-slate-200/80 bg-white p-4 shadow-sm shadow-slate-900/5 transition-colors hover:border-[#D4A843]/50"
+                >
+                    <div class="flex items-start justify-between gap-2">
+                        <h3 class="font-serif text-base font-semibold text-[#0F1F42]">
+                            {{ n.title }}
+                        </h3>
+                        <button
+                            type="button"
+                            @click="removeNote(n)"
+                            class="shrink-0 text-slate-400 transition-colors hover:text-rose-600"
                         >
                             <Trash2 class="h-4 w-4" />
                         </button>
                     </div>
-
-                    <details
-                        v-if="project.tasks.length > 1"
-                        class="border-t px-4 py-2 text-xs"
+                    <p
+                        v-if="n.content"
+                        class="whitespace-pre-line text-sm text-slate-600"
                     >
-                        <summary class="cursor-pointer text-muted-foreground">
-                            Depends on ({{ t.dependencies?.length ?? 0 }})
-                        </summary>
-                        <div class="mt-2 space-y-1">
-                            <label
-                                v-for="o in project.tasks.filter(
-                                    (x) => x.id !== t.id,
-                                )"
-                                :key="o.id"
-                                class="flex items-center gap-2"
-                            >
-                                <input
-                                    type="checkbox"
-                                    :checked="
-                                        (t.dependencies ?? []).some(
-                                            (d) => d.id === o.id,
-                                        )
-                                    "
-                                    @change="toggleDependency(t, o.id, $event)"
-                                />
-                                <span
-                                    :class="{
-                                        'text-muted-foreground line-through':
-                                            o.status === 'done',
-                                    }"
-                                    >{{ o.title }}</span
-                                >
-                            </label>
-                        </div>
-                    </details>
+                        {{ n.content }}
+                    </p>
+                    <p
+                        v-if="taskTitle(n.task_id)"
+                        class="text-xs font-medium text-[#B88B28]"
+                    >
+                        Linked to: {{ taskTitle(n.task_id) }}
+                    </p>
                 </div>
-            </div>
-
-            <!-- Tambah tahapan -->
-            <div class="flex gap-2 pt-2">
-                <input
-                    v-model="stageForm.name"
-                    placeholder="New stage name (e.g. Design, Testing)"
-                    class="flex-1 rounded-lg border bg-transparent px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
-                    @keydown.enter="addStage"
-                />
-                <button
-                    @click="addStage"
-                    class="flex items-center gap-1.5 rounded-lg border px-3 py-2 text-sm hover:bg-accent"
-                >
-                    <Plus class="h-4 w-4" />
-                    Add stage
-                </button>
-            </div>
-        </div>
-
-        <!-- Notes tab -->
-        <div v-if="activeTab === 'notes'" class="space-y-3">
-            <!-- Add note form -->
-            <div class="rounded-xl border bg-card p-4 space-y-3">
-                <h2 class="text-sm font-semibold">Add Note</h2>
-                <input
-                    v-model="noteForm.title"
-                    placeholder="Note title"
-                    class="w-full rounded-lg border bg-transparent px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
-                />
-                <textarea
-                    v-model="noteForm.content"
-                    placeholder="Note content (optional)"
-                    rows="3"
-                    class="w-full rounded-lg border bg-transparent px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
-                />
-                <div class="flex items-center justify-between gap-3">
-                    <select
-                        v-model="noteForm.task_id"
-                        class="rounded-lg border bg-card px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
-                    >
-                        <option :value="null">Not linked to a task</option>
-                        <option
-                            v-for="t in project.tasks"
-                            :key="t.id"
-                            :value="t.id"
-                        >
-                            {{ t.title }}
-                        </option>
-                    </select>
-                    <button
-                        @click="addNote"
-                        :disabled="noteForm.processing"
-                        class="flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
-                    >
-                        <Plus class="h-4 w-4" />
-                        Add Note
-                    </button>
-                </div>
-            </div>
-
-            <!-- Note list -->
-            <p
-                v-if="project.notes.length === 0"
-                class="text-sm text-muted-foreground"
-            >
-                No notes yet.
-            </p>
-
-            <div
-                v-for="n in project.notes"
-                :key="n.id"
-                class="rounded-xl border bg-card p-4 space-y-2 hover:border-primary/30 transition-colors"
-            >
-                <div class="flex items-start justify-between gap-2">
-                    <h3 class="font-medium text-sm">{{ n.title }}</h3>
-                    <button
-                        @click="removeNote(n)"
-                        class="shrink-0 text-muted-foreground hover:text-red-400 transition-colors"
-                    >
-                        <Trash2 class="h-4 w-4" />
-                    </button>
-                </div>
-                <p
-                    v-if="n.content"
-                    class="text-sm text-muted-foreground whitespace-pre-line"
-                >
-                    {{ n.content }}
-                </p>
-                <p v-if="taskTitle(n.task_id)" class="text-xs text-primary">
-                    Linked to: {{ taskTitle(n.task_id) }}
-                </p>
             </div>
         </div>
     </div>
