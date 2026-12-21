@@ -13,6 +13,7 @@ import {
     Pencil,
 } from "lucide-vue-next";
 import { computed, ref } from "vue";
+import DatePicker from '@/components/DatePicker.vue';
 
 interface Task {
     id: number;
@@ -418,9 +419,9 @@ function toggleDependency(task: Task, otherId: number, event: Event) {
                             <option :value="2">Medium</option>
                             <option :value="3">High</option>
                         </select>
-                        <input
+                        <DatePicker
                             v-model="taskForm.due_at"
-                            type="datetime-local"
+                            with-time
                             class="rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-[#111D35] focus:border-[#D4A843] focus:outline-none focus:ring-2 focus:ring-[#D4A843]/25"
                         />
                         <select

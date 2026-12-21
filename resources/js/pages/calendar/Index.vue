@@ -3,6 +3,7 @@ import { Head, router, useForm } from '@inertiajs/vue3';
 import { ChevronLeft, ChevronRight, Plus, X, Trash2 } from 'lucide-vue-next';
 import { computed, onBeforeUnmount, onMounted, ref, type Directive } from 'vue';
 import { toast } from 'vue-sonner';
+import DatePicker from '@/components/DatePicker.vue';
 
 interface CalendarEntry {
     id: number;
@@ -286,18 +287,18 @@ onBeforeUnmount(() => {
 
                         <div class="space-y-1">
                             <label class="text-xs font-medium text-slate-600">Start *</label>
-                            <input
+                            <DatePicker
                                 v-model="form.starts_at"
-                                type="datetime-local"
+                                with-time
                                 class="w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-[#111D35] focus:border-[#D4A843] focus:outline-none focus:ring-2 focus:ring-[#D4A843]/25"
                             />
                         </div>
 
                         <div class="space-y-1">
                             <label class="text-xs font-medium text-slate-600">End</label>
-                            <input
+                            <DatePicker
                                 v-model="form.ends_at"
-                                type="datetime-local"
+                                with-time
                                 class="w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-[#111D35] focus:border-[#D4A843] focus:outline-none focus:ring-2 focus:ring-[#D4A843]/25"
                             />
                         </div>

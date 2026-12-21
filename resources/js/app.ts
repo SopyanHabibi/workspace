@@ -1,26 +1,26 @@
-import { createInertiaApp } from '@inertiajs/vue3';
-import { initializeTheme } from '@/composables/useAppearance';
-import AppLayout from '@/layouts/AppLayout.vue';
-import AuthLayout from '@/layouts/AuthLayout.vue';
-import SettingsLayout from '@/layouts/settings/Layout.vue';
-import { initializeFlashToast } from '@/lib/flashToast';
-import { studySyncMotionPlugin } from './plugins/Motion';
+import { createInertiaApp } from "@inertiajs/vue3";
+import { initializeTheme } from "@/composables/useAppearance";
+import AppLayout from "@/layouts/AppLayout.vue";
+import AuthLayout from "@/layouts/AuthLayout.vue";
+import SettingsLayout from "@/layouts/settings/Layout.vue";
+import { initializeFlashToast } from "@/lib/flashToast";
+import { studySyncMotionPlugin } from "./plugins/Motion";
 
-const appName = import.meta.env.VITE_APP_NAME || 'Laravel';
+const appName = import.meta.env.VITE_APP_NAME || "Laravel";
 
 void createInertiaApp({
     title: (title) => (title ? `${title} - ${appName}` : appName),
     layout: (name) => {
         switch (true) {
-            case name === 'Welcome':
+            case name === "Welcome":
                 return null;
-            case name === 'auth/Login':
-            case name === 'auth/Register':
-            case name === 'auth/ForgotPassword':
+            case name === "auth/Login":
+            case name === "auth/Register":
+            case name === "auth/ForgotPassword":
                 return null;
-            case name.startsWith('auth/'):
+            case name.startsWith("auth/"):
                 return AuthLayout;
-            case name.startsWith('settings/'):
+            case name.startsWith("settings/"):
                 return [AppLayout, SettingsLayout];
             default:
                 return AppLayout;
@@ -28,12 +28,13 @@ void createInertiaApp({
     },
     withApp: (app) => {
         app.use(studySyncMotionPlugin, {
-            contentSelector: '[data-inertia-page], main, [data-slot="sidebar-inset"]',
-            barColor: '#D4A843',
+            contentSelector:
+                '[data-inertia-page], main:not([data-motion-ignore]), [data-slot="sidebar-inset"] > :not(header):not([data-no-motion])',
+            barColor: "#D4A843",
             enterDurationMs: 360,
         });
 
-        app.directive('focus', {
+        app.directive("focus", {
             mounted: (el: HTMLElement, shouldFocus) => {
                 if (shouldFocus.value !== false) {
                     el.focus();
@@ -41,8 +42,9 @@ void createInertiaApp({
             },
         });
     },
+
     progress: {
-        color: '#D4A843',
+        color: "#D4A843",
     },
 });
 

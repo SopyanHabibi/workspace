@@ -187,7 +187,7 @@ const menuItems = [
                         method="post"
                         as="button"
                         @click="router.flushAll()"
-                        class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-sm text-sidebar-foreground transition-colors hover:bg-red-500/10 hover:text-red-400"
+                        class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-sm text-sidebar-foreground transition-colors text-slate-300 hover:bg-red-500/10 hover:text-red-400"
                     >
                         <LogOut class="h-4 w-4 shrink-0" />
                         <span class="group-data-[collapsible=icon]:hidden"

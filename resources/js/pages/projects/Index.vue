@@ -8,6 +8,7 @@ import {
     SlidersHorizontal,
 } from 'lucide-vue-next';
 import { computed, onBeforeUnmount, onMounted, ref, type Directive } from 'vue';
+import DatePicker from '@/components/DatePicker.vue';
 
 interface Project {
     id: number;
@@ -205,9 +206,8 @@ onBeforeUnmount(() => {
                         </div>
                         <div class="space-y-1">
                             <label class="text-xs font-medium text-slate-600">Due Date</label>
-                            <input
+                            <DatePicker
                                 v-model="form.due_date"
-                                type="date"
                                 class="w-full rounded-md border border-slate-200 bg-[#FBF8F1]/60 px-3 py-2 text-sm text-[#111D35] focus:border-[#D4A843] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#D4A843]/25"
                             />
                         </div>

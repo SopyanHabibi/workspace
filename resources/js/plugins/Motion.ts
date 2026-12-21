@@ -14,7 +14,8 @@ export const studySyncMotionPlugin = {
         }
 
         const contentSelector =
-            options.contentSelector ?? '[data-inertia-page], main, [data-slot="sidebar-inset"]';
+            options.contentSelector ??
+            '[data-inertia-page], main, [data-slot="sidebar-inset"]';
         const barColor = options.barColor ?? '#D4A843';
         const enterDurationMs = options.enterDurationMs ?? 380;
 
@@ -68,6 +69,10 @@ export const studySyncMotionPlugin = {
                     animation: ssRevealIn 0.52s cubic-bezier(0.22, 1, 0.36, 1) both;
                     animation-delay: var(--stagger-delay, 0ms);
                 }
+                [data-no-motion],
+                [data-no-motion] * {
+                    animation: none !important;
+                }
                 @media (prefers-reduced-motion: reduce) {
                     #ss-top-progress::after,
                     .ss-page-enter,
@@ -91,10 +96,15 @@ export const studySyncMotionPlugin = {
 
         const revealItems = new Set<HTMLElement>();
         let observer: IntersectionObserver | null = null;
+        let lastEnterTarget: HTMLElement | null = null;
+
+        const isMotionIgnored = (el: HTMLElement) =>
+            Boolean(el.closest('[data-no-motion], header'));
 
         const isNearViewport = (el: HTMLElement) => {
             const rect = el.getBoundingClientRect();
-            const vh = window.innerHeight || document.documentElement.clientHeight;
+            const vh =
+                window.innerHeight || document.documentElement.clientHeight;
             return rect.top < vh + 40 && rect.bottom > -40;
         };
 
@@ -121,17 +131,26 @@ export const studySyncMotionPlugin = {
             return observer;
         };
 
+        const pruneDisconnectedReveals = () => {
+            revealItems.forEach((el) => {
+                if (!el.isConnected) {
+                    observer?.unobserve(el);
+                    revealItems.delete(el);
+                }
+            });
+        };
+
         const replayAllReveals = () => {
+            pruneDisconnectedReveals();
             const obs = ensureObserver();
             revealItems.forEach((el) => {
-                if (!el.isConnected) return;
                 el.classList.remove('is-visible');
                 obs.unobserve(el);
             });
 
             requestAnimationFrame(() => {
+                pruneDisconnectedReveals();
                 revealItems.forEach((el) => {
-                    if (!el.isConnected) return;
                     if (isNearViewport(el)) {
                         playReveal(el);
                     } else {
@@ -141,10 +160,44 @@ export const studySyncMotionPlugin = {
             });
         };
 
+        const pickEnterTarget = (): HTMLElement | null => {
+            const candidates = Array.from(
+                document.querySelectorAll<HTMLElement>(contentSelector),
+            );
+            const directContent = candidates.find((el) => !isMotionIgnored(el));
+            if (!directContent) return null;
+
+            if (directContent.matches('[data-slot="sidebar-inset"]')) {
+                const inner = Array.from(
+                    directContent.querySelectorAll<HTMLElement>(
+                        '[data-motion-content], main',
+                    ),
+                ).find((el) => !isMotionIgnored(el));
+
+                // Jangan pernah menganimasikan sidebar-inset langsung kalau ada header di dalamnya
+                const hasHeaderInside = Boolean(
+                    directContent.querySelector('header, [data-no-motion]'),
+                );
+                if (inner) return inner;
+                return hasHeaderInside ? null : directContent;
+            }
+
+            return directContent;
+        };
+
+        const clearEnterTarget = () => {
+            if (lastEnterTarget) {
+                lastEnterTarget.classList.remove('ss-page-enter');
+                lastEnterTarget = null;
+            }
+        };
+
         const triggerPageEnter = () => {
             requestAnimationFrame(() => {
-                const target = document.querySelector<HTMLElement>(contentSelector);
+                clearEnterTarget();
+                const target = pickEnterTarget();
                 if (target) {
+                    lastEnterTarget = target;
                     target.classList.remove('ss-page-enter');
                     void target.offsetWidth;
                     target.classList.add('ss-page-enter');
@@ -158,6 +211,7 @@ export const studySyncMotionPlugin = {
             if (url.pathname === window.location.pathname && url.hash) {
                 return;
             }
+            clearEnterTarget();
             barEl?.classList.add('is-active');
         });
 
@@ -166,40 +220,54 @@ export const studySyncMotionPlugin = {
             triggerPageEnter();
         });
 
-        router.on('error', () => barEl?.classList.remove('is-active'));
-        router.on('invalid', () => barEl?.classList.remove('is-active'));
+        router.on('error', () => {
+            clearEnterTarget();
+            barEl?.classList.remove('is-active');
+        });
+
+        router.on('invalid', () => {
+            clearEnterTarget();
+            barEl?.classList.remove('is-active');
+        });
 
         if (document.readyState === 'loading') {
-            document.addEventListener('DOMContentLoaded', triggerPageEnter, { once: true });
+            document.addEventListener('DOMContentLoaded', triggerPageEnter, {
+                once: true,
+            });
         } else {
             triggerPageEnter();
         }
 
         app.directive('reveal', {
-    mounted(el: HTMLElement, binding: DirectiveBinding<number | undefined>) {
-        const delayMs = binding.value ?? 0;
-        el.style.setProperty('--stagger-delay', `${delayMs}ms`);
-        el.classList.add('reveal-item');
+            mounted(
+                el: HTMLElement,
+                binding: DirectiveBinding<number | undefined>,
+            ) {
+                if (isMotionIgnored(el)) return;
 
-        const obs = ensureObserver();
-        obs.observe(el);
+                const delayMs = binding.value ?? 0;
+                el.style.setProperty('--stagger-delay', `${delayMs}ms`);
+                el.classList.add('reveal-item');
+                revealItems.add(el);
 
-        // Fallback untuk elemen yang sudah ada di viewport saat pindah halaman
-        requestAnimationFrame(() => {
-            if (!el.isConnected) return;
-            const rect = el.getBoundingClientRect();
-            const inView = rect.top < window.innerHeight && rect.bottom > 0;
-            if (inView) {
-                window.setTimeout(() => {
-                    el.classList.add('is-visible');
-                    obs.unobserve(el);
-                }, delayMs);
-            }
+                const obs = ensureObserver();
+                obs.observe(el);
+
+                requestAnimationFrame(() => {
+                    if (!el.isConnected) return;
+                    if (isNearViewport(el)) {
+                        window.setTimeout(() => {
+                            if (!el.isConnected) return;
+                            el.classList.add('is-visible');
+                            obs.unobserve(el);
+                        }, delayMs);
+                    }
+                });
+            },
+            unmounted(el: HTMLElement) {
+                observer?.unobserve(el);
+                revealItems.delete(el);
+            },
         });
-    },
-    unmounted(el: HTMLElement) {
-        observer?.unobserve(el);
-    },
-});
     },
 };

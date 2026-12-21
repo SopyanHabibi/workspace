@@ -50,8 +50,7 @@ const page = usePage();
 const auth = computed(() => page.props.auth);
 const { isCurrentUrl, whenCurrentUrl } = useCurrentUrl();
 
-const activeItemStyles =
-    'bg-[#D4A843]/15 text-[#0F1F42] dark:bg-[#142548] dark:text-[#D4A843]';
+const activeItemStyles = 'bg-[#D4A843]/15 text-[#0F1F42] font-semibold';
 
 const mainNavItems: NavItem[] = [
     {
@@ -76,9 +75,9 @@ const rightNavItems: NavItem[] = [
 </script>
 
 <template>
-    <div>
+    <div class="sticky top-0 z-40">
         <div
-            class="border-b border-slate-200/80 bg-[#FBF8F1]/90 backdrop-blur-md transition-colors dark:border-white/10 dark:bg-[#0F1F42]/90"
+            class="border-b border-slate-200/80 bg-[#FBF8F1]/95 backdrop-blur-md"
         >
             <div class="mx-auto flex h-16 items-center px-4 md:max-w-7xl">
                 <!-- Mobile Menu -->
@@ -88,21 +87,21 @@ const rightNavItems: NavItem[] = [
                             <Button
                                 variant="ghost"
                                 size="icon"
-                                class="mr-2 h-9 w-9 text-[#0F1F42] hover:bg-[#D4A843]/15 dark:text-[#FBF8F1] dark:hover:bg-white/10"
+                                class="mr-2 h-9 w-9 text-[#0F1F42] hover:bg-[#D4A843]/15"
                             >
                                 <Menu class="h-5 w-5" />
                             </Button>
                         </SheetTrigger>
                         <SheetContent
                             side="left"
-                            class="w-[300px] border-r border-slate-200 bg-[#FBF8F1] p-6 text-[#0F1F42] dark:border-white/10 dark:bg-[#0B1730] dark:text-[#FBF8F1]"
+                            class="w-[300px] border-r border-slate-200 bg-[#FBF8F1] p-6 text-[#0F1F42]"
                         >
                             <SheetTitle class="sr-only">
                                 Navigation menu
                             </SheetTitle>
-                            <SheetHeader class="flex justify-start text-left">
+                            <SheetHeader data-no-motion class="flex justify-start text-left">
                                 <AppLogoIcon
-                                    class="size-6 fill-current text-[#0F1F42] dark:text-[#D4A843]"
+                                    class="size-6 fill-current text-[#0F1F42]"
                                 />
                             </SheetHeader>
                             <div
@@ -113,7 +112,7 @@ const rightNavItems: NavItem[] = [
                                         v-for="item in mainNavItems"
                                         :key="item.title"
                                         :href="item.href"
-                                        class="flex items-center gap-x-3 rounded-lg px-3 py-2 text-sm font-medium text-slate-600 transition-colors hover:bg-[#D4A843]/10 hover:text-[#0F1F42] dark:text-slate-300 dark:hover:bg-white/5 dark:hover:text-[#FBF8F1]"
+                                        class="flex items-center gap-x-3 rounded-lg px-3 py-2 text-sm font-medium text-slate-600 transition-colors hover:bg-[#D4A843]/10 hover:text-[#0F1F42]"
                                         :class="
                                             whenCurrentUrl(
                                                 item.href,
@@ -136,7 +135,7 @@ const rightNavItems: NavItem[] = [
                                         :href="toUrl(item.href)"
                                         target="_blank"
                                         rel="noopener noreferrer"
-                                        class="flex items-center space-x-2 text-sm font-medium text-slate-600 hover:text-[#0F1F42] dark:text-slate-300 dark:hover:text-[#D4A843]"
+                                        class="flex items-center space-x-2 text-sm font-medium text-slate-600 hover:text-[#0F1F42]"
                                     >
                                         <component
                                             v-if="item.icon"
@@ -173,7 +172,7 @@ const rightNavItems: NavItem[] = [
                                             item.href,
                                             activeItemStyles,
                                         ),
-                                        'h-9 cursor-pointer bg-transparent px-3 text-slate-600 hover:bg-[#D4A843]/10 hover:text-[#0F1F42] dark:text-slate-300 dark:hover:bg-white/5 dark:hover:text-[#FBF8F1]',
+                                        'h-9 cursor-pointer bg-transparent px-3 text-slate-600 hover:bg-[#D4A843]/10 hover:text-[#0F1F42]',
                                     ]"
                                     :href="item.href"
                                 >
@@ -198,7 +197,7 @@ const rightNavItems: NavItem[] = [
                         <Button
                             variant="ghost"
                             size="icon"
-                            class="group h-9 w-9 cursor-pointer text-[#0F1F42] hover:bg-[#D4A843]/15 dark:text-slate-200 dark:hover:bg-white/10"
+                            class="group h-9 w-9 cursor-pointer text-[#0F1F42] hover:bg-[#D4A843]/15"
                         >
                             <Search
                                 class="size-5 opacity-80 group-hover:opacity-100"
@@ -217,7 +216,7 @@ const rightNavItems: NavItem[] = [
                                                 variant="ghost"
                                                 size="icon"
                                                 as-child
-                                                class="group h-9 w-9 cursor-pointer text-[#0F1F42] hover:bg-[#D4A843]/15 dark:text-slate-200 dark:hover:bg-white/10"
+                                                class="group h-9 w-9 cursor-pointer text-[#0F1F42] hover:bg-[#D4A843]/15"
                                             >
                                                 <a
                                                     :href="toUrl(item.href)"
@@ -259,7 +258,7 @@ const rightNavItems: NavItem[] = [
                                         :alt="auth.user.name"
                                     />
                                     <AvatarFallback
-                                        class="rounded-lg bg-[#0F1F42] font-semibold text-[#D4A843] dark:bg-[#D4A843] dark:text-[#0F1F42]"
+                                        class="rounded-lg bg-[#0F1F42] font-semibold text-[#D4A843]"
                                     >
                                         {{ getInitials(auth.user?.name) }}
                                     </AvatarFallback>
@@ -268,7 +267,7 @@ const rightNavItems: NavItem[] = [
                         </DropdownMenuTrigger>
                         <DropdownMenuContent
                             align="end"
-                            class="w-56 border-slate-200 bg-white dark:border-white/10 dark:bg-[#142548]"
+                            class="w-56 border-slate-200 bg-white"
                         >
                             <UserMenuContent :user="auth.user" />
                         </DropdownMenuContent>
@@ -279,10 +278,10 @@ const rightNavItems: NavItem[] = [
 
         <div
             v-if="props.breadcrumbs.length > 1"
-            class="flex w-full border-b border-slate-200/70 bg-[#FBF8F1]/60 dark:border-white/10 dark:bg-[#0B1730]/60"
+            class="flex w-full border-b border-slate-200/70 bg-[#FBF8F1]/80 backdrop-blur-md"
         >
             <div
-                class="mx-auto flex h-12 w-full items-center justify-start px-4 text-slate-500 md:max-w-7xl dark:text-slate-400"
+                class="mx-auto flex h-12 w-full items-center justify-start px-4 text-slate-500 md:max-w-7xl"
             >
                 <Breadcrumbs :breadcrumbs="breadcrumbs" />
             </div>

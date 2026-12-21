@@ -2,6 +2,7 @@
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import { CalendarDays, FolderKanban, Inbox, Plus, X } from 'lucide-vue-next';
 import { onBeforeUnmount, onMounted, ref, type Directive } from 'vue';
+import DatePicker from '@/components/DatePicker.vue';
 
 interface WorkItem {
     id: number;
@@ -217,9 +218,8 @@ onBeforeUnmount(() => {
                         <label class="text-xs font-semibold uppercase tracking-wider text-slate-600">
                             Deadline
                         </label>
-                        <input
+                        <DatePicker
                             v-model="form.deadline"
-                            type="date"
                             class="!h-11 rounded-lg border border-slate-300 bg-white px-3.5 text-sm text-[#0F1F42] transition-colors focus:border-[#D4A843] focus:outline-none focus:ring-2 focus:ring-[#D4A843]/30"
                         />
                     </div>

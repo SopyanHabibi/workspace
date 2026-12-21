@@ -212,3 +212,9 @@
         transform: none !important;
     }
 }
+
+[data-no-motion],
+[data-no-motion] * {
+    animation: none !important;
+    transition-property: background-color, border-color, color, fill, stroke, opacity !important;
+}
