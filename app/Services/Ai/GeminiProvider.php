@@ -3,6 +3,7 @@
 namespace App\Services\Ai;
 
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
@@ -32,10 +33,7 @@ class GeminiProvider implements PlannerProvider, ChatProvider
 
     public function chat(string $system, array $messages, ?array $schema = null): array
     {
-        $contents = array_map(fn($m) => [
-            'role' => $m['role'] === 'assistant' ? 'model' : 'user',
-            'parts' => [['text' => $m['content']]],
-        ], $messages);
+        $contents = $this->toContents($messages);
 
         $config = ['temperature' => 0.6, 'maxOutputTokens' => 8192];
 
@@ -51,6 +49,122 @@ class GeminiProvider implements PlannerProvider, ChatProvider
         }
 
         return $result;
+    }
+
+    public function chatStream(string $system, array $messages, callable $onDelta, ?array $schema = null): array
+    {
+        $key = config('services.gemini.key');
+
+        if (!$key) {
+            throw new AiException('GEMINI_API_KEY belum diatur di file .env.');
+        }
+
+        $model = config('services.gemini.model');
+        $config = ['temperature' => 0.6, 'maxOutputTokens' => 8192];
+
+        if ($schema) {
+            $config['responseMimeType'] = 'application/json';
+            $config['responseJsonSchema'] = $schema;
+        }
+
+        try {
+            $response = Http::withHeaders(['x-goog-api-key' => $key])
+                ->withOptions(['stream' => true])
+                ->timeout(120)
+                ->post("https://generativelanguage.googleapis.com/v1beta/models/{$model}:streamGenerateContent?alt=sse", [
+                    'system_instruction' => ['parts' => [['text' => $system]]],
+                    'contents' => $this->toContents($messages),
+                    'generationConfig' => $config,
+                ]);
+        } catch (ConnectionException $e) {
+            Log::warning('Gemini unreachable', ['error' => $e->getMessage()]);
+
+            throw new AiException('Tidak dapat terhubung ke layanan AI. Periksa koneksi internet lalu coba lagi.', retryable: true);
+        }
+
+        if ($response->failed()) {
+            throw $this->failure($response);
+        }
+
+        $body = $response->toPsrResponse()->getBody();
+        $buffer = '';
+        $text = '';
+        $usage = [];
+        $finish = null;
+
+        while (!$body->eof()) {
+            $buffer .= $body->read(1024);
+
+            while (($pos = strpos($buffer, "\n")) !== false) {
+                $line = rtrim(substr($buffer, 0, $pos), "\r");
+                $buffer = substr($buffer, $pos + 1);
+
+                if (!str_starts_with($line, 'data:')) {
+                    continue;
+                }
+
+                $json = json_decode(trim(substr($line, 5)), true);
+
+                if (!is_array($json)) {
+                    continue;
+                }
+
+                if ($block = $json['promptFeedback']['blockReason'] ?? null) {
+                    throw new AiException("Permintaan diblokir oleh layanan AI ({$block}). Ubah isi pesan lalu coba lagi.");
+                }
+
+                $candidate = $json['candidates'][0] ?? [];
+
+                foreach ($candidate['content']['parts'] ?? [] as $part) {
+                    if (!empty($part['thought']) || !isset($part['text'])) {
+                        continue;
+                    }
+
+                    $text .= $part['text'];
+                    $onDelta($part['text']);
+                }
+
+                $finish = $candidate['finishReason'] ?? $finish;
+                $usage = $json['usageMetadata'] ?? $usage;
+            }
+        }
+
+        if ($finish === 'MAX_TOKENS') {
+            throw new AiException('Jawaban AI terpotong karena terlalu panjang. Persingkat permintaanmu lalu coba lagi.');
+        }
+
+        if (trim($text) === '') {
+            throw new AiException('AI tidak memberikan jawaban. Coba kirim ulang pesanmu.');
+        }
+
+        return [
+            'text' => $text,
+            'usage' => [
+                'input_tokens' => $usage['promptTokenCount'] ?? 0,
+                'output_tokens' => ($usage['candidatesTokenCount'] ?? 0) + ($usage['thoughtsTokenCount'] ?? 0),
+            ],
+        ];
+    }
+
+    private function toContents(array $messages): array
+    {
+        return array_map(fn($m) => [
+            'role' => $m['role'] === 'assistant' ? 'model' : 'user',
+            'parts' => [['text' => $m['content']]],
+        ], $messages);
+    }
+
+    private function failure(Response $response): AiException
+    {
+        $status = $response->status();
+
+        Log::warning('Gemini error', ['status' => $status, 'error' => $response->json('error')]);
+
+        return new AiException(match (true) {
+            $status === 429 => 'Kuota gratis Gemini sedang habis (batas per menit atau per hari). Tunggu sebentar lalu coba lagi.',
+            in_array($status, [400, 401, 403, 404]) => 'Permintaan ditolak oleh Gemini: ' . ($response->json('error.message') ?? 'tanpa detail') . ' (cek GEMINI_API_KEY dan GEMINI_MODEL di .env).',
+            default => 'Layanan Gemini sedang sibuk atau bermasalah (kode ' . $status . '). Coba lagi sebentar lagi.',
+        }, retryable: $status === 429 || $status >= 500);
     }
 
     /**
@@ -81,18 +195,7 @@ class GeminiProvider implements PlannerProvider, ChatProvider
         }
 
         if ($response->failed()) {
-            Log::warning('Gemini error', [
-                'status' => $response->status(),
-                'error' => $response->json('error'),
-            ]);
-
-            $status = $response->status();
-
-            throw new AiException(match (true) {
-                $status === 429 => 'Kuota gratis Gemini sedang habis (batas per menit atau per hari). Tunggu sebentar lalu coba lagi.',
-                in_array($status, [400, 401, 403, 404]) => 'Permintaan ditolak oleh Gemini: ' . ($response->json('error.message') ?? 'tanpa detail') . ' (cek GEMINI_API_KEY dan GEMINI_MODEL di .env).',
-                default => 'Layanan Gemini sedang sibuk atau bermasalah (kode ' . $status . '). Coba lagi sebentar lagi.',
-            }, retryable: $status === 429 || $status >= 500);
+            throw $this->failure($response);
         }
 
         if ($block = $response->json('promptFeedback.blockReason')) {

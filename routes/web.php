@@ -104,6 +104,10 @@ Route::middleware(['auth'])->group(function () {
     Route::delete('drafts/{draft}', [AiWorkController::class, 'destroyDraft'])->name('drafts.destroy');
 
     Route::get('documents/{document}/preview-data', [DocumentController::class, 'previewData'])->name('documents.preview-data');
+
+    Route::post('projects/{project}/assistant/stream', [ProjectAssistantController::class, 'stream'])
+    ->middleware('throttle:20,1')
+    ->name('projects.assistant.stream');
 });
 
 require __DIR__ . '/settings.php';
