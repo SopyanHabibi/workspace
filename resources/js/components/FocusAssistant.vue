@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { router } from '@inertiajs/vue3';
 import { CheckCircle2, MinusCircle, Send, Sparkles, Trash2 } from 'lucide-vue-next';
-import { nextTick, onMounted, ref, watch } from 'vue';
+import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import MarkdownView from '@/components/MarkdownView.vue';
 
 interface ProposalTask {
     task_id: number;
@@ -34,7 +35,8 @@ const props = defineProps<{
 const emit = defineEmits<{ approved: [] }>();
 
 const input = ref('');
-const pending = ref<string | null>(null);
+const pending = ref<string | null>(null); // pesan pengguna yang sedang dikirim
+const streamText = ref(''); // teks balasan yang sedang "diketik"
 const busyProposal = ref<number | null>(null);
 const error = ref('');
 const scroller = ref<HTMLElement | null>(null);
@@ -47,12 +49,141 @@ const suggestions = [
 
 const opts = { preserveState: true, preserveScroll: true } as const;
 
-async function scrollDown() {
-    await nextTick();
-    scroller.value?.scrollTo({ top: scroller.value.scrollHeight });
+// ---------- Scroll ----------
+let stickToBottom = true;
+
+function onScroll() {
+    const el = scroller.value;
+
+    if (el) {
+        stickToBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+    }
 }
 
-function send(text?: string) {
+async function scrollDown(force = false) {
+    await nextTick();
+
+    if (force || stickToBottom) {
+        scroller.value?.scrollTo({ top: scroller.value.scrollHeight });
+    }
+}
+
+// ---------- Efek mengetik ----------
+// Teks yang tiba dari server ditampung di `target`, lalu dikeluarkan bertahap.
+// Semakin banyak antrean, semakin cepat, jadi tidak pernah tertinggal jauh.
+let target = '';
+let shown = 0;
+let drainTimer: ReturnType<typeof setInterval> | null = null;
+
+function startDrain() {
+    stopDrain();
+
+    drainTimer = setInterval(() => {
+        if (shown >= target.length) return;
+
+        const backlog = target.length - shown;
+        shown = Math.min(target.length, shown + Math.max(3, Math.ceil(backlog / 10)));
+
+        // Jangan memotong pasangan surrogate (emoji)
+        const last = target.charCodeAt(shown - 1);
+
+        if (last >= 0xd800 && last <= 0xdbff) shown++;
+
+        streamText.value = target.slice(0, shown);
+        scrollDown();
+    }, 50);
+}
+
+function stopDrain() {
+    if (drainTimer) clearInterval(drainTimer);
+    drainTimer = null;
+}
+
+function waitDrained(): Promise<void> {
+    return new Promise((resolve) => {
+        const check = () => (shown >= target.length ? resolve() : setTimeout(check, 50));
+        check();
+    });
+}
+
+// ---------- Streaming dari server ----------
+let controller: AbortController | null = null;
+
+function xsrfToken(): string {
+    const match = document.cookie.match(/(?:^|;\s*)XSRF-TOKEN=([^;]+)/);
+
+    return match ? decodeURIComponent(match[1]) : '';
+}
+
+async function errorFromResponse(res: Response): Promise<string> {
+    if (res.status === 419) return 'Your session expired. Refresh the page and try again.';
+    if (res.status === 429) return 'Too many messages. Wait a moment and try again.';
+
+    try {
+        const json = await res.json();
+
+        return json.errors?.message?.[0] ?? json.message ?? 'Failed to get a reply.';
+    } catch {
+        return 'Failed to get a reply.';
+    }
+}
+
+function parseEvent(raw: string): { name: string; data: any } | null {
+    let name = 'message';
+    let data = '';
+
+    for (const line of raw.split('\n')) {
+        if (line.startsWith('event:')) name = line.slice(6).trim();
+        else if (line.startsWith('data:')) data += line.slice(5).trim();
+    }
+
+    if (!data) return null;
+
+    try {
+        return { name, data: JSON.parse(data) };
+    } catch {
+        return null;
+    }
+}
+
+async function readStream(body: ReadableStream<Uint8Array>) {
+    const reader = body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    let finished = false;
+
+    while (true) {
+        const { value, done } = await reader.read();
+
+        if (done) break;
+
+        buffer += decoder.decode(value, { stream: true });
+
+        let idx: number;
+
+        while ((idx = buffer.indexOf('\n\n')) !== -1) {
+            const event = parseEvent(buffer.slice(0, idx));
+            buffer = buffer.slice(idx + 2);
+
+            if (!event) continue;
+
+            if (event.name === 'delta') {
+                target += event.data.text;
+            } else if (event.name === 'error') {
+                throw new Error(event.data.message);
+            } else if (event.name === 'done') {
+                target = event.data.reply; // versi final yang tersimpan di server
+                finished = true;
+            }
+        }
+    }
+
+    if (!finished) {
+        throw new Error('The connection was interrupted before the reply was complete.');
+    }
+}
+
+async function send(text?: string) {
     const message = (text ?? input.value).trim();
 
     if (!message || pending.value) return;
@@ -60,25 +191,59 @@ function send(text?: string) {
     pending.value = message;
     error.value = '';
     input.value = '';
-    scrollDown();
+    target = '';
+    shown = 0;
+    streamText.value = '';
+    stickToBottom = true;
+    scrollDown(true);
+    startDrain();
 
-    router.post(
-        `/projects/${props.projectId}/assistant`,
-        { message, task_id: props.taskId },
-        {
-            ...opts,
-            onError: (errors: Record<string, string>) => {
-                error.value = errors.message ?? 'Failed to get a reply.';
-                input.value = message; // kembalikan teks supaya tidak perlu mengetik ulang
+    controller = new AbortController();
+
+    try {
+        const res = await fetch(`/projects/${props.projectId}/assistant/stream`, {
+            method: 'POST',
+            signal: controller.signal,
+            headers: {
+                'Content-Type': 'application/json',
+                Accept: 'application/json',
+                'X-Requested-With': 'XMLHttpRequest',
+                'X-XSRF-TOKEN': xsrfToken(),
             },
-            onFinish: () => {
-                pending.value = null;
-                scrollDown();
-            },
-        },
-    );
+            body: JSON.stringify({ message, task_id: props.taskId }),
+        });
+
+        if (!res.ok || !res.body) {
+            throw new Error(await errorFromResponse(res));
+        }
+
+        await readStream(res.body);
+        await waitDrained(); // biarkan efek mengetik selesai dulu
+
+        // Ambil pesan tersimpan (termasuk kartu usulan) dari server
+        await new Promise<void>((resolve) =>
+            router.reload({ only: ['messages'], preserveScroll: true, onFinish: () => resolve() }),
+        );
+    } catch (e) {
+        if ((e as Error).name !== 'AbortError') {
+            error.value = (e as Error).message || 'Failed to get a reply.';
+            input.value = message; // kembalikan teks supaya tidak perlu mengetik ulang
+        }
+    } finally {
+        stopDrain();
+        pending.value = null;
+        streamText.value = '';
+        controller = null;
+        scrollDown();
+    }
 }
 
+onBeforeUnmount(() => {
+    controller?.abort();
+    stopDrain();
+});
+
+// ---------- Aksi lain ----------
 function approve(p: Proposal) {
     if (busyProposal.value) return;
 
@@ -107,8 +272,8 @@ function clearChat() {
     }
 }
 
-watch(() => props.messages.length, scrollDown);
-onMounted(scrollDown);
+watch(() => props.messages.length, () => scrollDown());
+onMounted(() => scrollDown(true));
 </script>
 
 <template>
@@ -119,7 +284,7 @@ onMounted(scrollDown);
                 <h2 class="text-sm font-semibold">Project assistant</h2>
             </div>
             <button
-                v-if="messages.length"
+                v-if="messages.length && !pending"
                 @click="clearChat"
                 class="text-muted-foreground hover:text-red-400"
                 title="Clear conversation"
@@ -133,7 +298,7 @@ onMounted(scrollDown);
         </div>
 
         <template v-else>
-            <div ref="scroller" class="flex-1 space-y-3 overflow-y-auto p-4">
+            <div ref="scroller" @scroll.passive="onScroll" class="flex-1 space-y-3 overflow-y-auto p-4">
                 <div v-if="!messages.length && !pending" class="space-y-3">
                     <p class="text-sm text-muted-foreground">
                         Ask about this project, or ask me to draft other tasks while you work on this one.
@@ -152,13 +317,14 @@ onMounted(scrollDown);
                 </div>
 
                 <div v-for="m in messages" :key="m.id" class="space-y-2">
-                    <div class="flex" :class="m.role === 'user' ? 'justify-end' : 'justify-start'">
-                        <div
-                            class="max-w-[85%] whitespace-pre-wrap rounded-2xl px-3.5 py-2 text-sm"
-                            :class="m.role === 'user' ? 'bg-primary text-primary-foreground' : 'bg-muted'"
-                        >
+                    <div v-if="m.role === 'user'" class="flex justify-end">
+                        <div class="max-w-[85%] whitespace-pre-wrap rounded-2xl bg-primary px-3.5 py-2 text-sm text-primary-foreground">
                             {{ m.content }}
                         </div>
+                    </div>
+
+                    <div v-else class="rounded-2xl bg-muted px-4 py-3">
+                        <MarkdownView :text="m.content" />
                     </div>
 
                     <!-- Kartu usulan pekerjaan -->
@@ -200,16 +366,17 @@ onMounted(scrollDown);
                     </div>
                 </div>
 
+                <!-- Pesan yang sedang berlangsung -->
                 <template v-if="pending">
                     <div class="flex justify-end">
                         <div class="max-w-[85%] whitespace-pre-wrap rounded-2xl bg-primary px-3.5 py-2 text-sm text-primary-foreground">
                             {{ pending }}
                         </div>
                     </div>
-                    <div class="flex justify-start">
-                        <div class="animate-pulse rounded-2xl bg-muted px-3.5 py-2 text-sm text-muted-foreground">
-                            Thinking...
-                        </div>
+
+                    <div class="rounded-2xl bg-muted px-4 py-3">
+                        <MarkdownView v-if="streamText" :text="streamText" streaming />
+                        <p v-else class="animate-pulse text-sm text-muted-foreground">Thinking...</p>
                     </div>
                 </template>
             </div>

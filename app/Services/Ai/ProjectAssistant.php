@@ -32,6 +32,37 @@ class ProjectAssistant
      */
     public function reply(Project $project, ?Task $focus, Collection $history, string $userMessage): array
     {
+        $result = $this->provider->chat(
+            $this->systemPrompt($project, $focus),
+            $this->prepareMessages($history, $userMessage),
+            $this->schema(),
+        );
+
+        return $this->interpret($result);
+    }
+
+    public function replyStream(Project $project, ?Task $focus, Collection $history, string $userMessage, callable $onReplyDelta): array
+    {
+        $streamer = new ReplyStreamer();
+
+        $result = $this->provider->chatStream(
+            $this->systemPrompt($project, $focus),
+            $this->prepareMessages($history, $userMessage),
+            function (string $delta) use ($streamer, $onReplyDelta) {
+                $text = $streamer->feed($delta);
+
+                if ($text !== '') {
+                    $onReplyDelta($text);
+                }
+            },
+            $this->schema(),
+        );
+
+        return $this->interpret($result);
+    }
+
+    private function prepareMessages(Collection $history, string $userMessage): array
+    {
         $messages = $history
             ->map(fn($m) => ['role' => $m->role, 'content' => $m->content])
             ->all();
@@ -43,8 +74,11 @@ class ProjectAssistant
 
         $messages[] = ['role' => 'user', 'content' => $userMessage];
 
-        $result = $this->provider->chat($this->systemPrompt($project, $focus), $messages, $this->schema());
+        return $messages;
+    }
 
+    private function interpret(array $result): array
+    {
         $json = trim(preg_replace('/^```(?:json)?\s*|\s*```$/', '', trim($result['text'])));
         $data = json_decode($json, true);
 
@@ -153,7 +187,7 @@ Kamu adalah asisten di dalam aplikasi manajemen pekerjaan WorkSpace. Kamu memban
 
 Aturan:
 - Jawab dalam bahasa yang sama dengan pengguna. Singkat, jelas, dan praktis.
-- Gunakan teks biasa. Untuk daftar, pakai tanda "-" atau angka. Hindari tabel dan sintaks markdown seperti **tebal** atau tanda pagar judul.
+- Format jawaban dengan Markdown agar mudah dibaca: judul bagian dengan "##" atau "###", **tebal** untuk istilah penting, daftar berpoin atau bernomor untuk langkah, tabel untuk perbandingan, blockquote untuk catatan, `kode` inline, dan blok kode dengan nama bahasa (misalnya ```php) bila memberi contoh kode. Jangan berlebihan: jawaban pendek cukup berupa paragraf biasa.
 - Kamu bisa mengusulkan pekerjaan. Jika pengguna memintamu mengerjakan, membuatkan, atau menyiapkan draf untuk sebuah task atau stage, isi work_proposal. Pilih task hanya dari daftar konteks (pakai angka setelah tanda #).
 - Beri action "draft" untuk task yang bisa dihasilkan dari teks dan informasi yang ada: menulis, merangkum, membuat kerangka, rancangan, tabel, atau isi slide. PENTING: task yang masih menunggu task lain (tertulis "menunggu: ...") TETAP di-draft. Pengguna sengaja memintamu bekerja lebih dulu sementara dia mengerjakan bagian lain, dan draf akan memuat asumsi yang bisa dikoreksi nanti. Jadi "menunggu task lain" BUKAN alasan untuk melewati.
 - Beri action "skip" hanya untuk task yang benar-benar tidak bisa dihasilkan dari teks: riset lapangan atau survei, pengumpulan data, wawancara, pengujian, menjalankan atau menulis program, mengunggah atau mengirim sesuatu, atau keputusan yang murni milik pengguna. Tulis alasan singkat. Task yang sudah selesai jangan dimasukkan.

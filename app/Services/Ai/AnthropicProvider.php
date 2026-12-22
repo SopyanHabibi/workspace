@@ -127,4 +127,11 @@ class AnthropicProvider implements PlannerProvider, ChatProvider
             'usage' => $response->json('usage', []),
         ];
     }
+    public function chatStream(string $system, array $messages, callable $onDelta, ?array $schema = null): array
+    {
+        $result = $this->chat($system, $messages, $schema);
+        $onDelta($result['text']);
+
+        return $result;
+    }
 }
