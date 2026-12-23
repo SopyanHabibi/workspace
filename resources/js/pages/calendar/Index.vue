@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { Head, router, useForm } from '@inertiajs/vue3';
-import { ChevronLeft, ChevronRight, Plus, X, Trash2 } from 'lucide-vue-next';
-import { computed, onBeforeUnmount, onMounted, ref, type Directive } from 'vue';
-import { toast } from 'vue-sonner';
-import DatePicker from '@/components/DatePicker.vue';
+import { Head, router, useForm } from "@inertiajs/vue3";
+import { ChevronLeft, ChevronRight, Plus, X, Trash2 } from "lucide-vue-next";
+import { computed, onBeforeUnmount, onMounted, ref, type Directive } from "vue";
+import { toast } from "vue-sonner";
+import DatePicker from "@/components/DatePicker.vue";
+import Dropdown, { type SelectOption } from "@/components/Dropdown.vue";
 
 interface CalendarEntry {
     id: number;
@@ -11,7 +12,7 @@ interface CalendarEntry {
     date: string;
     starts_at: string;
     ends_at: string | null;
-    type: 'event' | 'deadline';
+    type: "event" | "deadline";
     project: string;
 }
 
@@ -34,19 +35,29 @@ const deleting = ref(false);
 const isNavigating = ref(false);
 
 const form = useForm({
-    title: '',
+    title: "",
     project_id: null as number | null,
-    starts_at: '',
-    ends_at: '',
+    starts_at: "",
+    ends_at: "",
     task_id: null,
 });
 
 const monthNames = [
-    'January', 'February', 'March', 'April', 'May', 'June',
-    'July', 'August', 'September', 'October', 'November', 'December',
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
 ];
 
-const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const dayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 const calendarDays = computed(() => {
     const firstDay = new Date(props.year, props.month - 1, 1).getDay();
@@ -58,12 +69,17 @@ const calendarDays = computed(() => {
     }
 
     for (let d = 1; d <= daysInMonth; d++) {
-        const dateStr = `${props.year}-${String(props.month).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+        const dateStr = `${props.year}-${String(props.month).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
         days.push({ date: dateStr, day: d });
     }
 
     return days;
 });
+
+const projectOptions = computed<SelectOption[]>(() => [
+    { label: "Select project...", value: null },
+    ...props.projects.map((p) => ({ label: p.name, value: p.id })),
+]);
 
 function entriesForDate(date: string): CalendarEntry[] {
     return props.entries.filter((e) => e.date === date);
@@ -75,16 +91,24 @@ function isToday(date: string): boolean {
 
 function prevMonth() {
     const d = new Date(props.year, props.month - 2, 1);
-    router.get('/calendar', { year: d.getFullYear(), month: d.getMonth() + 1 }, { preserveState: true });
+    router.get(
+        "/calendar",
+        { year: d.getFullYear(), month: d.getMonth() + 1 },
+        { preserveState: true },
+    );
 }
 
 function nextMonth() {
     const d = new Date(props.year, props.month, 1);
-    router.get('/calendar', { year: d.getFullYear(), month: d.getMonth() + 1 }, { preserveState: true });
+    router.get(
+        "/calendar",
+        { year: d.getFullYear(), month: d.getMonth() + 1 },
+        { preserveState: true },
+    );
 }
 
 function goToday() {
-    router.get('/calendar', {}, { preserveState: true });
+    router.get("/calendar", {}, { preserveState: true });
 }
 
 function openForm(date?: string) {
@@ -93,7 +117,7 @@ function openForm(date?: string) {
 }
 
 function submit() {
-    form.post('/calendar', {
+    form.post("/calendar", {
         onSuccess: () => {
             form.reset();
             showForm.value = false;
@@ -102,7 +126,7 @@ function submit() {
 }
 
 function destroy(entry: CalendarEntry) {
-    if (entry.type === 'deadline') return;
+    if (entry.type === "deadline") return;
     eventToDelete.value = entry;
 }
 
@@ -120,7 +144,7 @@ function confirmDelete() {
     router.delete(`/calendar/${event.id}`, {
         preserveScroll: true,
         onSuccess: () => {
-            toast.success('Event deleted successfully.');
+            toast.success("Event deleted successfully.");
             eventToDelete.value = null;
             selectedEntry.value = null;
         },
@@ -131,7 +155,10 @@ function confirmDelete() {
 }
 
 function formatTime(value: string): string {
-    return new Date(value).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+    return new Date(value).toLocaleTimeString("id-ID", {
+        hour: "2-digit",
+        minute: "2-digit",
+    });
 }
 
 let observer: IntersectionObserver | null = null;
@@ -139,20 +166,20 @@ let observer: IntersectionObserver | null = null;
 const vReveal: Directive<HTMLElement, number | undefined> = {
     mounted(el, binding) {
         const delayMs = binding.value ?? 0;
-        el.style.setProperty('--stagger-delay', `${delayMs}ms`);
-        el.classList.add('reveal-item');
+        el.style.setProperty("--stagger-delay", `${delayMs}ms`);
+        el.classList.add("reveal-item");
 
         if (!observer) {
             observer = new IntersectionObserver(
                 (entries) => {
                     for (const entry of entries) {
                         if (entry.isIntersecting) {
-                            entry.target.classList.add('is-visible');
+                            entry.target.classList.add("is-visible");
                             observer?.unobserve(entry.target);
                         }
                     }
                 },
-                { threshold: 0.12, rootMargin: '0px 0px -24px 0px' },
+                { threshold: 0.12, rootMargin: "0px 0px -24px 0px" },
             );
         }
 
@@ -163,7 +190,7 @@ const vReveal: Directive<HTMLElement, number | undefined> = {
             const rect = el.getBoundingClientRect();
             if (rect.top < window.innerHeight && rect.bottom > 0) {
                 window.setTimeout(() => {
-                    el.classList.add('is-visible');
+                    el.classList.add("is-visible");
                     observer?.unobserve(el);
                 }, delayMs);
             }
@@ -174,7 +201,7 @@ const vReveal: Directive<HTMLElement, number | undefined> = {
     },
 };
 
-const unsubStart = router.on('start', (event) => {
+const unsubStart = router.on("start", (event) => {
     const targetUrl = event.detail.visit.url;
     if (targetUrl.pathname === window.location.pathname && targetUrl.hash) {
         return;
@@ -182,11 +209,11 @@ const unsubStart = router.on('start', (event) => {
     isNavigating.value = true;
 });
 
-const unsubFinish = router.on('finish', () => {
+const unsubFinish = router.on("finish", () => {
     isNavigating.value = false;
 });
 
-const unsubError = router.on('error', () => {
+const unsubError = router.on("error", () => {
     isNavigating.value = false;
 });
 
@@ -210,19 +237,28 @@ onBeforeUnmount(() => {
         v-if="isNavigating"
         class="fixed inset-x-0 top-0 z-[70] h-0.5 overflow-hidden bg-[#0F1F42]/30"
     >
-        <div class="ss-bar-slide h-full w-1/3 bg-gradient-to-r from-transparent via-[#D4A843] to-[#E0B756]" />
+        <div
+            class="ss-bar-slide h-full w-1/3 bg-gradient-to-r from-transparent via-[#D4A843] to-[#E0B756]"
+        />
     </div>
 
     <div class="page-enter min-h-screen bg-[#FBF8F1] text-[#111D35]">
         <div class="mx-auto w-full max-w-6xl space-y-6 p-6 sm:p-8">
             <!-- Header -->
-            <div v-reveal="0" class="flex flex-wrap items-start justify-between gap-4">
+            <div
+                v-reveal="0"
+                class="flex flex-wrap items-start justify-between gap-4"
+            >
                 <div>
-                    <div class="mb-1.5 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.2em] text-[#B88B28]">
+                    <div
+                        class="mb-1.5 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.2em] text-[#B88B28]"
+                    >
                         <span class="h-[1px] w-5 bg-[#B88B28]"></span>
                         Jadwal Akademik
                     </div>
-                    <h1 class="font-serif text-3xl font-semibold tracking-tight text-[#0F1F42]">
+                    <h1
+                        class="font-serif text-3xl font-semibold tracking-tight text-[#0F1F42]"
+                    >
                         Calendar
                     </h1>
                     <p class="mt-1 text-sm text-slate-600">
@@ -252,8 +288,14 @@ onBeforeUnmount(() => {
                     v-if="showForm"
                     class="space-y-4 rounded-xl border border-[#D4A843]/40 bg-white p-5 shadow-sm"
                 >
-                    <div class="flex items-center justify-between border-b border-slate-100 pb-3">
-                        <h2 class="font-serif text-lg font-semibold text-[#0F1F42]">New Event</h2>
+                    <div
+                        class="flex items-center justify-between border-b border-slate-100 pb-3"
+                    >
+                        <h2
+                            class="font-serif text-lg font-semibold text-[#0F1F42]"
+                        >
+                            New Event
+                        </h2>
                         <button
                             type="button"
                             @click="showForm = false"
@@ -265,28 +307,39 @@ onBeforeUnmount(() => {
 
                     <div class="grid gap-3 sm:grid-cols-2">
                         <div class="space-y-1 sm:col-span-2">
-                            <label class="text-xs font-medium text-slate-600">Title *</label>
+                            <label class="text-xs font-medium text-slate-600"
+                                >Title *</label
+                            >
                             <input
                                 v-model="form.title"
                                 placeholder="Event title"
                                 class="w-full rounded-md border border-slate-200 bg-[#FBF8F1]/60 px-3 py-2 text-sm text-[#111D35] placeholder:text-slate-400 focus:border-[#D4A843] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#D4A843]/25"
                             />
-                            <p v-if="form.errors.title" class="text-xs text-rose-600">{{ form.errors.title }}</p>
-                        </div>
-
-                        <div class="space-y-1">
-                            <label class="text-xs font-medium text-slate-600">Project *</label>
-                            <select
-                                v-model="form.project_id"
-                                class="w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-[#111D35] focus:border-[#D4A843] focus:outline-none focus:ring-2 focus:ring-[#D4A843]/25"
+                            <p
+                                v-if="form.errors.title"
+                                class="text-xs text-rose-600"
                             >
-                                <option :value="null">Select project...</option>
-                                <option v-for="p in projects" :key="p.id" :value="p.id">{{ p.name }}</option>
-                            </select>
+                                {{ form.errors.title }}
+                            </p>
                         </div>
 
                         <div class="space-y-1">
-                            <label class="text-xs font-medium text-slate-600">Start *</label>
+                            <label class="text-xs font-medium text-slate-600"
+                                >Project *</label
+                            >
+                            <Dropdown
+                                v-model="form.project_id"
+                                :options="projectOptions"
+                                placeholder="Select project..."
+                                :menu-width="260"
+                                class="w-full"
+                            />
+                        </div>
+
+                        <div class="space-y-1">
+                            <label class="text-xs font-medium text-slate-600"
+                                >Start *</label
+                            >
                             <DatePicker
                                 v-model="form.starts_at"
                                 with-time
@@ -295,7 +348,9 @@ onBeforeUnmount(() => {
                         </div>
 
                         <div class="space-y-1">
-                            <label class="text-xs font-medium text-slate-600">End</label>
+                            <label class="text-xs font-medium text-slate-600"
+                                >End</label
+                            >
                             <DatePicker
                                 v-model="form.ends_at"
                                 with-time
@@ -325,7 +380,10 @@ onBeforeUnmount(() => {
             </Transition>
 
             <!-- Navigasi bulan -->
-            <div v-reveal="80" class="flex items-center justify-between rounded-xl border border-slate-200/80 bg-white px-4 py-3 shadow-sm shadow-slate-900/5">
+            <div
+                v-reveal="80"
+                class="flex items-center justify-between rounded-xl border border-slate-200/80 bg-white px-4 py-3 shadow-sm shadow-slate-900/5"
+            >
                 <button
                     type="button"
                     @click="prevMonth"
@@ -357,9 +415,14 @@ onBeforeUnmount(() => {
             </div>
 
             <!-- Grid kalender -->
-            <div v-reveal="160" class="overflow-hidden rounded-xl border border-slate-200/80 bg-white shadow-sm shadow-slate-900/5">
+            <div
+                v-reveal="160"
+                class="overflow-hidden rounded-xl border border-slate-200/80 bg-white shadow-sm shadow-slate-900/5"
+            >
                 <!-- Header hari -->
-                <div class="grid grid-cols-7 border-b border-slate-100 bg-[#FBF8F1]/70">
+                <div
+                    class="grid grid-cols-7 border-b border-slate-100 bg-[#FBF8F1]/70"
+                >
                     <div
                         v-for="day in dayNames"
                         :key="day"
@@ -376,7 +439,9 @@ onBeforeUnmount(() => {
                         :key="i"
                         class="min-h-24 border-b border-r border-slate-100 p-1.5 transition-colors last:border-r-0"
                         :class="[
-                            cell.date ? 'cursor-pointer hover:bg-[#FBF8F1]' : 'bg-slate-50/70',
+                            cell.date
+                                ? 'cursor-pointer hover:bg-[#FBF8F1]'
+                                : 'bg-slate-50/70',
                             (i + 1) % 7 === 0 ? 'border-r-0' : '',
                         ]"
                         @click="cell.date && openForm(cell.date)"
@@ -397,7 +462,10 @@ onBeforeUnmount(() => {
                         <!-- Entry di tanggal ini -->
                         <div v-if="cell.date" class="space-y-0.5">
                             <button
-                                v-for="entry in entriesForDate(cell.date).slice(0, 3)"
+                                v-for="entry in entriesForDate(cell.date).slice(
+                                    0,
+                                    3,
+                                )"
                                 :key="entry.id"
                                 type="button"
                                 @click.stop="selectedEntry = entry"
@@ -422,13 +490,20 @@ onBeforeUnmount(() => {
             </div>
 
             <!-- Legend -->
-            <div v-reveal="220" class="flex items-center gap-5 text-xs text-slate-600">
+            <div
+                v-reveal="220"
+                class="flex items-center gap-5 text-xs text-slate-600"
+            >
                 <div class="flex items-center gap-1.5">
-                    <div class="h-2.5 w-2.5 rounded-sm border border-[#D4A843]/60 bg-[#D4A843]/35" />
+                    <div
+                        class="h-2.5 w-2.5 rounded-sm border border-[#D4A843]/60 bg-[#D4A843]/35"
+                    />
                     <span>Event</span>
                 </div>
                 <div class="flex items-center gap-1.5">
-                    <div class="h-2.5 w-2.5 rounded-sm border border-rose-300 bg-rose-100" />
+                    <div
+                        class="h-2.5 w-2.5 rounded-sm border border-rose-300 bg-rose-100"
+                    />
                     <span>Task deadline</span>
                 </div>
             </div>
@@ -450,16 +525,28 @@ onBeforeUnmount(() => {
                 class="fixed inset-0 z-50 flex items-center justify-center bg-[#0B1730]/60 p-4 backdrop-blur-sm"
                 @click.self="selectedEntry = null"
             >
-                <div class="mx-4 w-full max-w-sm space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-2xl">
+                <div
+                    class="mx-4 w-full max-w-sm space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-2xl"
+                >
                     <div class="flex items-start justify-between gap-2">
                         <div>
                             <span
                                 class="text-xs font-semibold uppercase tracking-wide"
-                                :class="selectedEntry.type === 'deadline' ? 'text-rose-600' : 'text-[#B88B28]'"
+                                :class="
+                                    selectedEntry.type === 'deadline'
+                                        ? 'text-rose-600'
+                                        : 'text-[#B88B28]'
+                                "
                             >
-                                {{ selectedEntry.type === 'deadline' ? 'Task Deadline' : 'Event' }}
+                                {{
+                                    selectedEntry.type === "deadline"
+                                        ? "Task Deadline"
+                                        : "Event"
+                                }}
                             </span>
-                            <h3 class="mt-1 font-serif text-lg font-semibold text-[#0F1F42]">
+                            <h3
+                                class="mt-1 font-serif text-lg font-semibold text-[#0F1F42]"
+                            >
                                 {{ selectedEntry.title }}
                             </h3>
                         </div>
@@ -476,11 +563,15 @@ onBeforeUnmount(() => {
                         <p>📁 {{ selectedEntry.project }}</p>
                         <p>
                             🕐 {{ formatTime(selectedEntry.starts_at) }}
-                            <span v-if="selectedEntry.ends_at"> – {{ formatTime(selectedEntry.ends_at) }}</span>
+                            <span v-if="selectedEntry.ends_at">
+                                – {{ formatTime(selectedEntry.ends_at) }}</span
+                            >
                         </p>
                     </div>
 
-                    <div class="flex justify-end border-t border-slate-100 pt-3">
+                    <div
+                        class="flex justify-end border-t border-slate-100 pt-3"
+                    >
                         <button
                             v-if="selectedEntry.type === 'event'"
                             type="button"
@@ -536,9 +627,8 @@ onBeforeUnmount(() => {
                         <p class="text-sm leading-relaxed text-slate-600">
                             Are you sure you want to delete
                             <span class="font-semibold text-[#0F1F42]">
-                                "{{ eventToDelete.title }}"
-                            </span>?
-                            This action cannot be undone.
+                                "{{ eventToDelete.title }}" </span
+                            >? This action cannot be undone.
                         </p>
                     </div>
 
@@ -559,7 +649,7 @@ onBeforeUnmount(() => {
                             class="flex items-center gap-2 rounded-md bg-rose-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-rose-700 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
                         >
                             <Trash2 class="h-4 w-4" />
-                            {{ deleting ? 'Deleting...' : 'Delete Event' }}
+                            {{ deleting ? "Deleting..." : "Delete Event" }}
                         </button>
                     </div>
                 </div>
