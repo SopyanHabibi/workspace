@@ -106,8 +106,11 @@ Route::middleware(['auth'])->group(function () {
     Route::get('documents/{document}/preview-data', [DocumentController::class, 'previewData'])->name('documents.preview-data');
 
     Route::post('projects/{project}/assistant/stream', [ProjectAssistantController::class, 'stream'])
-    ->middleware('throttle:20,1')
-    ->name('projects.assistant.stream');
+        ->middleware('throttle:20,1')
+        ->name('projects.assistant.stream');
+
+    Route::post('focus/{task}/drafts', [AiWorkController::class, 'storeDraft'])->name('focus.drafts.store');
+    Route::patch('drafts/{draft}', [AiWorkController::class, 'updateDraft'])->name('drafts.update');
 });
 
 require __DIR__ . '/settings.php';

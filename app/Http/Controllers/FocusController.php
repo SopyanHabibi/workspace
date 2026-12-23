@@ -22,7 +22,20 @@ class FocusController extends Controller
             return to_route('projects.show', $task->project_id);
         }
 
-        $task->load('project:id,name');
+        $task->load('project:id,name', 'stage:id,name');
+        $project = $task->project;
+
+        $taskRow = fn($t) => [
+            'id' => $t->id,
+            'title' => $t->title,
+            'status' => $t->status,
+            'blocked' => $t->isBlocked(),
+        ];
+
+        $allTasks = $project->tasks()
+            ->with(['dependencies' => fn($q) => $q->select('tasks.id', 'tasks.status')])
+            ->orderBy('id')
+            ->get(['id', 'stage_id', 'title', 'status']);
 
         return Inertia::render('focus/Show', [
             'task' => [
@@ -33,7 +46,17 @@ class FocusController extends Controller
                 'importance' => $task->importance,
                 'due_at' => $task->due_at,
                 'project_id' => $task->project_id,
-                'project' => $task->project->name,
+                'project' => $project->name,
+                'stage' => $task->stage?->name,
+            ],
+            'explorer' => [
+                'project' => $project->name,
+                'stages' => $project->stages()->get(['id', 'name'])->map(fn($s) => [
+                    'id' => $s->id,
+                    'name' => $s->name,
+                    'tasks' => $allTasks->where('stage_id', $s->id)->values()->map($taskRow),
+                ]),
+                'unstaged' => $allTasks->filter(fn($t) => !$t->stage_id)->values()->map($taskRow),
             ],
             'notes' => $task->notes()->latest()->get()->map(fn($n) => [
                 'id' => $n->id,
@@ -66,6 +89,7 @@ class FocusController extends Controller
                         'tasks' => $m->proposal->tasks,
                     ] : null,
                 ]),
+            'aiEnabled' => ProjectAssistant::enabled(),
             'drafts' => TaskDraft::with('task:id,title')
                 ->where('project_id', $task->project_id)
                 ->latest('id')
@@ -79,7 +103,6 @@ class FocusController extends Controller
                     'content' => $d->content,
                     'error' => $d->error,
                 ]),
-            'aiEnabled' => ProjectAssistant::enabled(),
         ]);
     }
 

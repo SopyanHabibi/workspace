@@ -4,8 +4,10 @@ namespace App\Http\Controllers;
 
 use App\Jobs\GenerateTaskDraft;
 use App\Models\AiWorkProposal;
+use App\Models\Task;
 use App\Models\TaskDraft;
 use Illuminate\Http\Request;
+use Inertia\Inertia;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -40,7 +42,7 @@ class AiWorkController extends Controller
         foreach ($ids as $id) {
             $task = $tasks->get($id);
 
-            if (! $task) {
+            if (!$task) {
                 continue;
             }
 
@@ -128,6 +130,48 @@ class AiWorkController extends Controller
             'description' => "Menyimpan draf AI \"{$draft->task->title}\" sebagai catatan",
         ]);
 
+        Inertia::flash('toast', ['type' => 'success', 'message' => 'Draft saved as a note.']);
+
         return back();
+    }
+
+    // Draf baru dari jawaban asisten ("Open in editor")
+    public function storeDraft(Request $request, Task $task)
+    {
+        Gate::authorize('update', $task);
+
+        $data = $request->validate([
+            'content' => ['required', 'string', 'max:200000'],
+        ]);
+
+        TaskDraft::create([
+            'user_id' => $request->user()->id,
+            'project_id' => $task->project_id,
+            'task_id' => $task->id,
+            'status' => 'ready',
+            'content' => $data['content'],
+        ]);
+
+        return back();
+    }
+
+    // Simpan otomatis dari editor (JSON, tanpa memuat ulang halaman)
+    public function updateDraft(Request $request, TaskDraft $draft)
+    {
+        Gate::authorize('update', $draft->project);
+
+        if ($draft->status !== 'ready') {
+            throw ValidationException::withMessages([
+                'draft' => 'Draf belum siap untuk diedit.',
+            ]);
+        }
+
+        $data = $request->validate([
+            'content' => ['present', 'nullable', 'string', 'max:200000'],
+        ]);
+
+        $draft->update(['content' => $data['content'] ?? '']);
+
+        return response()->json(['saved' => true, 'updated_at' => $draft->updated_at]);
     }
 }
