@@ -1,55 +1,18 @@
 <script setup lang="ts">
-import { Head, router, useForm } from '@inertiajs/vue3';
-import {
-    CheckCircle2,
-    Circle,
-    FileText,
-    NotebookPen,
-    Pause,
-    Play,
-    Plus,
-    RotateCcw,
-    Trash2,
-    X,
-} from 'lucide-vue-next';
-import { computed, onUnmounted, ref } from 'vue';
+import { Head, router } from '@inertiajs/vue3';
+import { ArrowLeft, CheckCircle2, FileText, Loader2, PanelLeft, PanelRight, Pause, Play, RotateCcw, X } from 'lucide-vue-next';
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
+import DraftPane from '@/components/DraftPane.vue';
 import FocusAssistant from '@/components/FocusAssistant.vue';
-import FocusDrafts from '@/components/FocusDrafts.vue';
+import FocusExplorer from '@/components/FocusExplorer.vue';
+import FocusTaskOverview from '@/components/FocusTaskOverview.vue';
+import { useFocusTimer } from '@/composables/useFocusTimer';
 
-interface FocusTask {
+interface ExplorerTask {
     id: number;
     title: string;
-    description: string | null;
-    status: string;
-    importance: number;
-    due_at: string | null;
-    project_id: number;
-    project: string;
-}
-
-interface NoteItem {
-    id: number;
-    title: string;
-    content: string | null;
-}
-
-interface DocItem {
-    id: number;
-    original_name: string;
-    size_formatted: string;
-}
-
-interface ChecklistItem {
-    id: number;
-    title: string;
-    is_done: boolean;
-}
-
-interface ChatMessage {
-    id: number;
-    role: 'user' | 'assistant';
-    content: string;
-    proposal: any | null;
+    status: 'todo' | 'in_progress' | 'done';
+    blocked: boolean;
 }
 
 interface DraftItem {
@@ -62,111 +25,183 @@ interface DraftItem {
 }
 
 const props = defineProps<{
-    task: FocusTask;
-    notes: NoteItem[];
-    messages: ChatMessage[];
-    aiEnabled: boolean;
-    documents: DocItem[];
-    checklist: ChecklistItem[];
+    task: {
+        id: number;
+        title: string;
+        description: string | null;
+        status: string;
+        importance: number;
+        due_at: string | null;
+        project_id: number;
+        project: string;
+        stage: string | null;
+    };
+    explorer: {
+        project: string;
+        stages: { id: number; name: string; tasks: ExplorerTask[] }[];
+        unstaged: ExplorerTask[];
+    };
+    notes: { id: number; title: string; content: string | null }[];
+    documents: { id: number; original_name: string; size_formatted: string }[];
+    checklist: { id: number; title: string; is_done: boolean }[];
     focusMinutes: number;
+    messages: any[];
+    aiEnabled: boolean;
     drafts: DraftItem[];
 }>();
 
-const FOCUS_SECONDS = 25 * 60;
-const BREAK_SECONDS = 5 * 60;
-
-const mode = ref<'focus' | 'break'>('focus');
-const tab = ref<'context' | 'assistant' | 'drafts'>('context');
-const readyDrafts = computed(() => props.drafts.filter((d) => d.status === 'ready').length);
-const activeDrafts = computed(() => props.drafts.some((d) => d.status === 'queued' || d.status === 'generating'));
-const remaining = ref(FOCUS_SECONDS);
-const running = ref(false);
-const sessions = ref(0);
-const unloggedSeconds = ref(0); // detik fokus yang belum dicatat ke server
-let timer: ReturnType<typeof setInterval> | null = null;
-
 const opts = { preserveState: true, preserveScroll: true } as const;
 
-const importanceLabel: Record<number, string> = { 1: 'Low', 2: 'Medium', 3: 'High' };
+// ---------- Timer ----------
+const { mode, display, progress, running, sessions, toggle, reset, stop: stopTimer, flushThen } = useFocusTimer(props.task.id);
 
-const display = computed(() => {
-    const m = String(Math.floor(remaining.value / 60)).padStart(2, '0');
-    const s = String(remaining.value % 60).padStart(2, '0');
-    return `${m}:${s}`;
+// ---------- Tata letak ----------
+const showExplorer = ref(true);
+const showAssistant = ref(true);
+const mobilePanel = ref<'explorer' | 'editor' | 'assistant'>('editor');
+
+onMounted(() => {
+    try {
+        const saved = JSON.parse(localStorage.getItem('focus.layout') ?? '{}');
+
+        if (typeof saved.explorer === 'boolean') showExplorer.value = saved.explorer;
+
+        if (typeof saved.assistant === 'boolean') showAssistant.value = saved.assistant;
+    } catch {
+        // abaikan data tersimpan yang rusak
+    }
 });
 
-const progress = computed(() => {
-    const total = mode.value === 'focus' ? FOCUS_SECONDS : BREAK_SECONDS;
-    return ((total - remaining.value) / total) * 100;
+watch([showExplorer, showAssistant], () => {
+    try {
+        localStorage.setItem('focus.layout', JSON.stringify({ explorer: showExplorer.value, assistant: showAssistant.value }));
+    } catch {
+        // penyimpanan penuh atau dinonaktifkan
+    }
 });
 
-const checklistDone = computed(() => props.checklist.filter((c) => c.is_done).length);
+const explorerClass = computed(() => [
+    mobilePanel.value === 'explorer' ? 'flex w-full' : 'hidden',
+    showExplorer.value ? 'lg:flex lg:w-64' : 'lg:hidden',
+]);
 
-function formatMinutes(min: number): string {
-    if (min < 60) return `${min} min`;
-    return `${Math.floor(min / 60)} h ${min % 60} min`;
+const editorClass = computed(() => [mobilePanel.value === 'editor' ? 'flex' : 'hidden', 'lg:flex']);
+
+const assistantClass = computed(() => [
+    mobilePanel.value === 'assistant' ? 'flex w-full' : 'hidden',
+    showAssistant.value ? 'lg:flex lg:w-96' : 'lg:hidden',
+]);
+
+// ---------- Tab editor ----------
+const openTabs = ref<number[]>([]);
+const activeTab = ref<'task' | number>('task');
+const contents = reactive<Record<number, string>>({}); // isi terakhir yang tersimpan, per draf
+const dirty = reactive<Record<number, boolean>>({});
+const panes: Record<number, { save: () => Promise<boolean> } | null> = {};
+
+function setPane(id: number, el: unknown) {
+    panes[id] = (el as { save: () => Promise<boolean> } | null) ?? null;
 }
 
-// Catat waktu fokus ke server, lalu jalankan callback
-function flushThen(next?: () => void) {
-    const minutes = Math.floor(unloggedSeconds.value / 60);
-    if (minutes < 1) {
-        next?.();
-        return;
-    }
-    unloggedSeconds.value = 0;
-    router.post(`/focus/${props.task.id}/sessions`, { minutes }, {
+const tabTitle = (id: number) => `${props.drafts.find((d) => d.id === id)?.task_title ?? 'Draft'}.md`;
+
+function openDraft(id: number, given?: DraftItem) {
+    const draft = given ?? props.drafts.find((d) => d.id === id);
+
+    if (!draft || draft.status !== 'ready') return;
+
+    if (!(id in contents)) contents[id] = draft.content ?? '';
+
+    if (!openTabs.value.includes(id)) openTabs.value.push(id);
+
+    activeTab.value = id;
+    mobilePanel.value = 'editor';
+}
+
+function forgetTab(id: number) {
+    openTabs.value = openTabs.value.filter((t) => t !== id);
+    delete dirty[id];
+    delete contents[id];
+
+    if (activeTab.value === id) activeTab.value = openTabs.value.at(-1) ?? 'task';
+}
+
+async function closeTab(id: number) {
+    const saved = await panes[id]?.save();
+
+    if (saved === false && !confirm('This draft could not be saved. Close it anyway?')) return;
+
+    openTabs.value = openTabs.value.filter((t) => t !== id);
+    delete dirty[id];
+
+    if (activeTab.value === id) activeTab.value = openTabs.value.at(-1) ?? 'task';
+}
+
+function discard(id: number) {
+    if (!confirm('Discard this draft? This cannot be undone.')) return;
+
+    router.delete(`/drafts/${id}`, { ...opts, onSuccess: () => forgetTab(id) });
+}
+
+async function toNote(id: number) {
+    const saved = await panes[id]?.save();
+
+    if (saved === false) return;
+
+    router.post(`/drafts/${id}/note`, {}, opts);
+}
+
+function retryDraft(id: number) {
+    router.post(`/drafts/${id}/retry`, {}, opts);
+}
+
+// Jawaban asisten dikirim ke editor sebagai draf baru
+function openFromAssistant(content: string) {
+    router.post(`/focus/${props.task.id}/drafts`, { content }, {
         ...opts,
-        onFinish: () => next?.(),
+        onSuccess: (page) => {
+            const newest = (page.props.drafts as DraftItem[])[0];
+
+            if (newest) openDraft(newest.id, newest);
+        },
     });
 }
 
-function tick() {
-    if (remaining.value > 0) {
-        remaining.value--;
-        if (mode.value === 'focus') unloggedSeconds.value++;
-        return;
-    }
-    if (mode.value === 'focus') {
-        sessions.value++;
-        flushThen();
-        mode.value = 'break';
-        remaining.value = BREAK_SECONDS;
-    } else {
-        mode.value = 'focus';
-        remaining.value = FOCUS_SECONDS;
-    }
+// ---------- Polling status draf (hanya jika ada yang diproses dan tab terlihat) ----------
+const activeDrafts = computed(() => props.drafts.filter((d) => d.status === 'queued' || d.status === 'generating').length);
+const readyDrafts = computed(() => props.drafts.filter((d) => d.status === 'ready').length);
+
+let poll: ReturnType<typeof setInterval> | null = null;
+
+onMounted(() => {
+    poll = setInterval(() => {
+        if (activeDrafts.value > 0 && document.visibilityState === 'visible') {
+            router.reload({ only: ['drafts'] });
+        }
+    }, 5000);
+});
+
+onBeforeUnmount(() => {
+    if (poll) clearInterval(poll);
+});
+
+// ---------- Navigasi aman: simpan draf dan catat waktu fokus dulu ----------
+async function saveAllDrafts() {
+    await Promise.all(openTabs.value.map((id) => panes[id]?.save()));
 }
 
-function toggle() {
-    if (running.value) {
-        if (timer) clearInterval(timer);
-        running.value = false;
-    } else {
-        timer = setInterval(tick, 1000);
-        running.value = true;
-    }
-}
-
-function reset() {
-    if (timer) clearInterval(timer);
-    running.value = false;
-    mode.value = 'focus';
-    remaining.value = FOCUS_SECONDS;
-}
-
-function stopTimer() {
-    if (timer) clearInterval(timer);
-    running.value = false;
-}
-
-function exit() {
+async function leaveTo(url: string) {
     stopTimer();
-    flushThen(() => router.visit(`/projects/${props.task.project_id}`));
+    await saveAllDrafts();
+    flushThen(() => router.visit(url));
 }
 
-function markDone() {
+const exit = () => leaveTo(`/projects/${props.task.project_id}`);
+const goTask = (id: number) => leaveTo(`/focus/${id}`);
+
+async function markDone() {
     stopTimer();
+    await saveAllDrafts();
     flushThen(() => {
         router.patch(`/tasks/${props.task.id}`, { status: 'done' }, {
             onSuccess: () => router.visit('/dashboard'),
@@ -174,243 +209,189 @@ function markDone() {
     });
 }
 
-// Checklist
-const itemForm = useForm({ title: '' });
-
-function addItem() {
-    if (!itemForm.title.trim()) return;
-    itemForm.post(`/focus/${props.task.id}/checklist`, {
-        ...opts,
-        onSuccess: () => itemForm.reset(),
-    });
+function formatMinutes(min: number): string {
+    return min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${min % 60} min`;
 }
 
-function toggleItem(item: ChecklistItem) {
-    router.patch(`/checklist/${item.id}`, {}, opts);
-}
+const checklistDone = computed(() => props.checklist.filter((c) => c.is_done).length);
 
-function removeItem(item: ChecklistItem) {
-    router.delete(`/checklist/${item.id}`, opts);
-}
-
-function formatDue(value: string | null): string {
-    if (!value) return 'No deadline';
-    return new Date(value).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' });
-}
-
-onUnmounted(() => {
-    if (timer) clearInterval(timer);
-});
+const tabClass = (active: boolean) =>
+    active
+        ? 'border-b-2 border-primary bg-background text-foreground'
+        : 'border-b-2 border-transparent text-muted-foreground hover:bg-accent';
 </script>
 
 <template>
-    <Head :title="`Focus — ${task.title}`" />
+    <Head :title="`Focus - ${task.title}`" />
 
-    <div class="fixed inset-0 z-50 overflow-y-auto bg-background">
-        <!-- Exit -->
-        <button
-            type="button"
-            @click="exit"
-            class="absolute right-6 top-6 flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm text-muted-foreground hover:bg-accent hover:text-foreground"
-        >
-            <X class="h-4 w-4" />
-            Exit
-        </button>
+    <div class="fixed inset-0 z-50 flex flex-col bg-background text-foreground">
+        <!-- Bilah atas -->
+        <header class="flex h-10 shrink-0 items-center gap-2 border-b px-3 text-sm">
+            <button
+                @click="exit"
+                class="flex items-center gap-1.5 rounded-md px-2 py-1 text-muted-foreground hover:bg-accent hover:text-foreground"
+            >
+                <ArrowLeft class="h-4 w-4" />
+                <span class="hidden sm:inline">Project</span>
+            </button>
 
-        <div class="mx-auto grid min-h-full w-full max-w-5xl gap-8 p-6 pt-20 lg:grid-cols-5">
-            <!-- Kiri: timer -->
-            <div class="space-y-8 text-center lg:col-span-3 lg:pt-8">
-                <div class="space-y-2">
-                    <p class="text-xs font-semibold uppercase tracking-widest text-primary">
-                        {{ task.project }}
-                    </p>
-                    <h1 class="text-3xl font-bold">{{ task.title }}</h1>
-                    <p v-if="task.description" class="text-sm text-muted-foreground">
-                        {{ task.description }}
-                    </p>
-                    <p class="text-xs text-muted-foreground">
-                        Importance: {{ importanceLabel[task.importance] }} · {{ formatDue(task.due_at) }}
-                    </p>
-                </div>
+            <div class="h-4 w-px bg-border" />
 
-                <div class="space-y-4">
-                    <p class="text-sm font-medium uppercase tracking-wide text-muted-foreground">
-                        {{ mode === 'focus' ? 'Focus session' : 'Break time' }}
-                    </p>
-                    <p class="font-mono text-7xl font-bold tabular-nums">{{ display }}</p>
+            <nav class="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+                <span class="hidden truncate sm:inline">{{ explorer.project }}</span>
+                <span v-if="task.stage" class="hidden md:inline">/</span>
+                <span v-if="task.stage" class="hidden truncate md:inline">{{ task.stage }}</span>
+                <span class="hidden sm:inline">/</span>
+                <span class="truncate font-medium text-foreground">{{ task.title }}</span>
+            </nav>
 
-                    <div class="mx-auto h-1.5 w-64 overflow-hidden rounded-full bg-muted">
-                        <div
-                            class="h-full rounded-full bg-primary transition-all duration-1000"
-                            :style="{ width: progress + '%' }"
-                        />
-                    </div>
+            <div class="ml-auto flex items-center gap-1">
+                <button
+                    @click="showExplorer = !showExplorer"
+                    class="hidden rounded-md p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground lg:inline-flex"
+                    title="Toggle explorer"
+                >
+                    <PanelLeft class="h-4 w-4" />
+                </button>
+                <button
+                    @click="showAssistant = !showAssistant"
+                    class="hidden rounded-md p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground lg:inline-flex"
+                    title="Toggle assistant"
+                >
+                    <PanelRight class="h-4 w-4" />
+                </button>
 
-                    <p class="text-xs text-muted-foreground">
-                        Sessions this visit: {{ sessions }} · Total focus on this task:
-                        {{ formatMinutes(focusMinutes) }}
-                    </p>
-                </div>
-
-                <div class="flex flex-wrap items-center justify-center gap-3">
-                    <button
-                        type="button"
-                        @click="toggle"
-                        class="flex items-center gap-2 rounded-lg bg-primary px-6 py-2.5 text-sm font-medium text-primary-foreground hover:bg-primary/90"
-                    >
-                        <Pause v-if="running" class="h-4 w-4" />
-                        <Play v-else class="h-4 w-4" />
-                        {{ running ? 'Pause' : 'Start' }}
-                    </button>
-
-                    <button
-                        type="button"
-                        @click="reset"
-                        class="flex items-center gap-2 rounded-lg border px-4 py-2.5 text-sm hover:bg-accent"
-                    >
-                        <RotateCcw class="h-4 w-4" />
-                        Reset
-                    </button>
-
-                    <button
-                        type="button"
-                        @click="markDone"
-                        class="flex items-center gap-2 rounded-lg border border-green-500/40 px-4 py-2.5 text-sm text-green-400 hover:bg-green-500/10"
-                    >
-                        <CheckCircle2 class="h-4 w-4" />
-                        Mark as done
-                    </button>
-                </div>
+                <button
+                    @click="markDone"
+                    class="ml-1 flex items-center gap-1.5 rounded-md border border-green-500/40 px-2.5 py-1 text-xs text-green-500 hover:bg-green-500/10"
+                >
+                    <CheckCircle2 class="h-3.5 w-3.5" />
+                    Mark done
+                </button>
             </div>
+        </header>
 
-            <!-- Kanan: tab konteks, assistant & drafts -->
-            <div class="space-y-4 lg:col-span-2">
-                <div class="flex gap-1 rounded-lg border bg-card p-1">
+        <!-- Tiga panel -->
+        <div class="flex min-h-0 flex-1">
+            <aside :class="[explorerClass, 'min-h-0 shrink-0 flex-col border-r']">
+                <FocusExplorer
+                    :explorer="explorer"
+                    :current-task-id="task.id"
+                    :drafts="drafts"
+                    :active-draft-id="typeof activeTab === 'number' ? activeTab : null"
+                    @navigate="goTask"
+                    @open-draft="openDraft($event)"
+                    @retry-draft="retryDraft"
+                />
+            </aside>
+
+            <main :class="[editorClass, 'min-h-0 min-w-0 flex-1 flex-col']">
+                <!-- Tab -->
+                <div class="flex h-9 shrink-0 items-end overflow-x-auto border-b bg-muted/30 px-1 text-xs">
                     <button
-                        v-for="t in (['context', 'assistant', 'drafts'] as const)"
-                        :key="t"
-                        type="button"
-                        @click="tab = t"
-                        class="flex flex-1 items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-sm capitalize transition-colors"
-                        :class="tab === t ? 'bg-primary font-medium text-primary-foreground' : 'text-muted-foreground hover:text-foreground'"
+                        @click="activeTab = 'task'"
+                        class="flex h-8 shrink-0 items-center gap-1.5 px-3 transition-colors"
+                        :class="tabClass(activeTab === 'task')"
                     >
-                        {{ t }}
-                        <span v-if="t === 'drafts' && readyDrafts" class="rounded-full bg-green-500/20 px-1.5 text-xs text-green-400">
-                            {{ readyDrafts }}
-                        </span>
-                        <span v-if="t === 'drafts' && activeDrafts" class="h-1.5 w-1.5 animate-pulse rounded-full bg-primary" />
+                        <CheckCircle2 class="h-3.5 w-3.5" />
+                        Task
                     </button>
-                </div>
 
-                <div v-show="tab === 'context'" class="space-y-4">
-                    <!-- Checklist -->
-                    <div class="rounded-xl border bg-card p-4 space-y-3">
-                        <div class="flex items-center justify-between">
-                            <h2 class="text-sm font-semibold">Checklist</h2>
-                            <span class="text-xs text-muted-foreground">
-                                {{ checklistDone }}/{{ checklist.length }}
-                            </span>
-                        </div>
-
-                        <p v-if="checklist.length === 0" class="text-xs text-muted-foreground">
-                            Break this task into small steps.
-                        </p>
-
-                        <ul class="space-y-1.5">
-                            <li v-for="c in checklist" :key="c.id" class="group flex items-center gap-2">
-                                <button type="button" @click="toggleItem(c)" class="shrink-0">
-                                    <CheckCircle2 v-if="c.is_done" class="h-4 w-4 text-green-500" />
-                                    <Circle v-else class="h-4 w-4 text-muted-foreground" />
-                                </button>
-                                <span
-                                    class="flex-1 text-sm"
-                                    :class="{ 'text-muted-foreground line-through': c.is_done }"
-                                >
-                                    {{ c.title }}
-                                </span>
-                                <button
-                                    type="button"
-                                    @click="removeItem(c)"
-                                    class="shrink-0 text-muted-foreground opacity-0 transition-opacity hover:text-red-400 group-hover:opacity-100"
-                                >
-                                    <Trash2 class="h-3.5 w-3.5" />
-                                </button>
-                            </li>
-                        </ul>
-
-                        <div class="flex gap-2">
-                            <input
-                                v-model="itemForm.title"
-                                placeholder="Add a step..."
-                                class="flex-1 rounded-lg border bg-transparent px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
-                                @keydown.enter="addItem"
-                            />
-                            <button
-                                type="button"
-                                @click="addItem"
-                                class="flex items-center rounded-lg bg-primary px-3 text-primary-foreground hover:bg-primary/90"
-                            >
-                                <Plus class="h-4 w-4" />
-                            </button>
-                        </div>
-                    </div>
-
-                    <!-- Notes -->
-                    <div class="rounded-xl border bg-card p-4 space-y-2">
-                        <div class="flex items-center gap-2">
-                            <NotebookPen class="h-4 w-4 text-muted-foreground" />
-                            <h2 class="text-sm font-semibold">Linked notes</h2>
-                        </div>
-                        <p v-if="notes.length === 0" class="text-xs text-muted-foreground">
-                            No notes linked to this task.
-                        </p>
-                        <a
-                            v-for="n in notes"
-                            :key="n.id"
-                            :href="`/notes/${n.id}`"
-                            target="_blank"
-                            class="block rounded-lg border p-2.5 hover:bg-accent"
-                        >
-                            <p class="text-sm font-medium">{{ n.title }}</p>
-                            <p v-if="n.content" class="line-clamp-2 text-xs text-muted-foreground">
-                                {{ n.content }}
-                            </p>
-                        </a>
-                    </div>
-
-                    <!-- Documents -->
-                    <div class="rounded-xl border bg-card p-4 space-y-2">
-                        <div class="flex items-center gap-2">
-                            <FileText class="h-4 w-4 text-muted-foreground" />
-                            <h2 class="text-sm font-semibold">Related documents</h2>
-                        </div>
-                        <p v-if="documents.length === 0" class="text-xs text-muted-foreground">
-                            No documents attached to this task.
-                        </p>
-                        <a
-                            v-for="d in documents"
-                            :key="d.id"
-                            :href="`/documents/${d.id}/preview`"
-                            target="_blank"
-                            class="flex items-center justify-between rounded-lg border p-2.5 hover:bg-accent"
-                        >
-                            <span class="truncate text-sm">{{ d.original_name }}</span>
-                            <span class="ml-2 shrink-0 text-xs text-muted-foreground">{{ d.size_formatted }}</span>
-                        </a>
+                    <div
+                        v-for="id in openTabs"
+                        :key="id"
+                        class="flex h-8 shrink-0 items-center transition-colors"
+                        :class="tabClass(activeTab === id)"
+                    >
+                        <button @click="activeTab = id" class="flex h-full items-center gap-1.5 pl-3 pr-1">
+                            <FileText class="h-3.5 w-3.5" />
+                            <span class="max-w-40 truncate">{{ tabTitle(id) }}</span>
+                            <span v-if="dirty[id]" class="h-1.5 w-1.5 rounded-full bg-primary" title="Unsaved changes" />
+                        </button>
+                        <button @click="closeTab(id)" class="rounded p-1 pr-2 hover:text-red-400" title="Close tab">
+                            <X class="h-3 w-3" />
+                        </button>
                     </div>
                 </div>
 
+                <!-- Isi tab (semua tab yang terbuka tetap hidup supaya riwayat undo tidak hilang) -->
+                <div class="min-h-0 flex-1">
+                    <FocusTaskOverview
+                        v-show="activeTab === 'task'"
+                        :task="task"
+                        :checklist="checklist"
+                        :notes="notes"
+                        :documents="documents"
+                    />
+
+                    <DraftPane
+                        v-for="id in openTabs"
+                        v-show="activeTab === id"
+                        :key="id"
+                        :ref="(el) => setPane(id, el)"
+                        :draft-id="id"
+                        :initial-content="contents[id] ?? ''"
+                        @saved="(value: string) => (contents[id] = value)"
+                        @dirty="(value: boolean) => (dirty[id] = value)"
+                        @note="toNote(id)"
+                        @discard="discard(id)"
+                    />
+                </div>
+            </main>
+
+            <aside :class="[assistantClass, 'min-h-0 shrink-0 flex-col border-l']">
                 <FocusAssistant
-                    v-show="tab === 'assistant'"
                     :project-id="task.project_id"
                     :task-id="task.id"
                     :messages="messages"
                     :enabled="aiEnabled"
-                    @approved="tab = 'drafts'"
+                    @approved="showExplorer = true"
+                    @open-editor="openFromAssistant"
                 />
-
-                <FocusDrafts v-show="tab === 'drafts'" :drafts="drafts" />
-            </div>
+            </aside>
         </div>
+
+        <!-- Navigasi panel di layar kecil -->
+        <nav class="flex shrink-0 border-t text-xs lg:hidden">
+            <button
+                v-for="p in (['explorer', 'editor', 'assistant'] as const)"
+                :key="p"
+                @click="mobilePanel = p"
+                class="flex-1 py-2 capitalize"
+                :class="mobilePanel === p ? 'bg-primary/10 font-medium text-primary' : 'text-muted-foreground'"
+            >
+                {{ p }}
+            </button>
+        </nav>
+
+        <!-- Bilah status -->
+        <footer class="relative flex h-7 shrink-0 items-center gap-4 border-t bg-muted/40 px-3 text-xs text-muted-foreground">
+            <div class="absolute left-0 top-0 h-px bg-primary transition-all" :style="{ width: progress + '%' }" />
+
+            <span class="hidden sm:inline">Checklist {{ checklistDone }}/{{ checklist.length }}</span>
+            <span class="hidden md:inline">On this task: {{ formatMinutes(focusMinutes) }}</span>
+
+            <span v-if="activeDrafts > 0" class="flex items-center gap-1 text-primary">
+                <Loader2 class="h-3 w-3 animate-spin" />
+                AI writing {{ activeDrafts }} {{ activeDrafts === 1 ? 'draft' : 'drafts' }}
+            </span>
+            <span v-else-if="readyDrafts > 0" class="hidden sm:inline">{{ readyDrafts }} AI {{ readyDrafts === 1 ? 'draft' : 'drafts' }}</span>
+
+            <div class="ml-auto flex items-center gap-2">
+                <span class="hidden sm:inline">{{ sessions }} {{ sessions === 1 ? 'session' : 'sessions' }}</span>
+                <span class="font-medium" :class="mode === 'focus' ? 'text-foreground' : 'text-green-500'">
+                    {{ mode === 'focus' ? 'Focus' : 'Break' }}
+                </span>
+                <span class="font-mono tabular-nums text-foreground">{{ display }}</span>
+
+                <button @click="toggle" class="rounded p-1 hover:bg-accent hover:text-foreground" :title="running ? 'Pause' : 'Start'">
+                    <Pause v-if="running" class="h-3.5 w-3.5" />
+                    <Play v-else class="h-3.5 w-3.5" />
+                </button>
+                <button @click="reset" class="rounded p-1 hover:bg-accent hover:text-foreground" title="Reset">
+                    <RotateCcw class="h-3.5 w-3.5" />
+                </button>
+            </div>
+        </footer>
     </div>
 </template>

@@ -1,26 +1,32 @@
 <script setup lang="ts">
-import { router } from '@inertiajs/vue3';
-import { CheckCircle2, MinusCircle, Send, Sparkles, Trash2 } from 'lucide-vue-next';
-import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import MarkdownView from '@/components/MarkdownView.vue';
+import { router } from "@inertiajs/vue3";
+import {
+    CheckCircle2,
+    MinusCircle,
+    Send,
+    Sparkles,
+    Trash2,
+} from "lucide-vue-next";
+import { nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import MarkdownView from "@/components/MarkdownView.vue";
 
 interface ProposalTask {
     task_id: number;
     title: string;
-    action: 'draft' | 'skip';
+    action: "draft" | "skip";
     reason: string;
 }
 
 interface Proposal {
     id: number;
     summary: string | null;
-    status: 'pending' | 'approved' | 'dismissed';
+    status: "pending" | "approved" | "dismissed";
     tasks: ProposalTask[];
 }
 
 interface ChatMessage {
     id: number;
-    role: 'user' | 'assistant';
+    role: "user" | "assistant";
     content: string;
     proposal: Proposal | null;
 }
@@ -32,19 +38,19 @@ const props = defineProps<{
     enabled: boolean;
 }>();
 
-const emit = defineEmits<{ approved: [] }>();
+const emit = defineEmits<{ approved: []; "open-editor": [content: string] }>();
 
-const input = ref('');
+const input = ref("");
 const pending = ref<string | null>(null); // pesan pengguna yang sedang dikirim
-const streamText = ref(''); // teks balasan yang sedang "diketik"
+const streamText = ref(""); // teks balasan yang sedang "diketik"
 const busyProposal = ref<number | null>(null);
-const error = ref('');
+const error = ref("");
 const scroller = ref<HTMLElement | null>(null);
 
 const suggestions = [
-    'Apa yang perlu kuselesaikan di task ini?',
-    'Tolong kerjakan stage berikutnya sementara aku mengerjakan task ini',
-    'Setelah ini sebaiknya kukerjakan apa?',
+    "Apa yang perlu kuselesaikan di task ini?",
+    "Tolong kerjakan stage berikutnya sementara aku mengerjakan task ini",
+    "Setelah ini sebaiknya kukerjakan apa?",
 ];
 
 const opts = { preserveState: true, preserveScroll: true } as const;
@@ -68,10 +74,14 @@ async function scrollDown(force = false) {
     }
 }
 
+function copyMessage(text: string) {
+    navigator.clipboard.writeText(text);
+}
+
 // ---------- Efek mengetik ----------
 // Teks yang tiba dari server ditampung di `target`, lalu dikeluarkan bertahap.
 // Semakin banyak antrean, semakin cepat, jadi tidak pernah tertinggal jauh.
-let target = '';
+let target = "";
 let shown = 0;
 let drainTimer: ReturnType<typeof setInterval> | null = null;
 
@@ -82,7 +92,10 @@ function startDrain() {
         if (shown >= target.length) return;
 
         const backlog = target.length - shown;
-        shown = Math.min(target.length, shown + Math.max(3, Math.ceil(backlog / 10)));
+        shown = Math.min(
+            target.length,
+            shown + Math.max(3, Math.ceil(backlog / 10)),
+        );
 
         // Jangan memotong pasangan surrogate (emoji)
         const last = target.charCodeAt(shown - 1);
@@ -101,7 +114,8 @@ function stopDrain() {
 
 function waitDrained(): Promise<void> {
     return new Promise((resolve) => {
-        const check = () => (shown >= target.length ? resolve() : setTimeout(check, 50));
+        const check = () =>
+            shown >= target.length ? resolve() : setTimeout(check, 50);
         check();
     });
 }
@@ -112,29 +126,35 @@ let controller: AbortController | null = null;
 function xsrfToken(): string {
     const match = document.cookie.match(/(?:^|;\s*)XSRF-TOKEN=([^;]+)/);
 
-    return match ? decodeURIComponent(match[1]) : '';
+    return match ? decodeURIComponent(match[1]) : "";
 }
 
 async function errorFromResponse(res: Response): Promise<string> {
-    if (res.status === 419) return 'Your session expired. Refresh the page and try again.';
-    if (res.status === 429) return 'Too many messages. Wait a moment and try again.';
+    if (res.status === 419)
+        return "Your session expired. Refresh the page and try again.";
+    if (res.status === 429)
+        return "Too many messages. Wait a moment and try again.";
 
     try {
         const json = await res.json();
 
-        return json.errors?.message?.[0] ?? json.message ?? 'Failed to get a reply.';
+        return (
+            json.errors?.message?.[0] ??
+            json.message ??
+            "Failed to get a reply."
+        );
     } catch {
-        return 'Failed to get a reply.';
+        return "Failed to get a reply.";
     }
 }
 
 function parseEvent(raw: string): { name: string; data: any } | null {
-    let name = 'message';
-    let data = '';
+    let name = "message";
+    let data = "";
 
-    for (const line of raw.split('\n')) {
-        if (line.startsWith('event:')) name = line.slice(6).trim();
-        else if (line.startsWith('data:')) data += line.slice(5).trim();
+    for (const line of raw.split("\n")) {
+        if (line.startsWith("event:")) name = line.slice(6).trim();
+        else if (line.startsWith("data:")) data += line.slice(5).trim();
     }
 
     if (!data) return null;
@@ -149,7 +169,7 @@ function parseEvent(raw: string): { name: string; data: any } | null {
 async function readStream(body: ReadableStream<Uint8Array>) {
     const reader = body.getReader();
     const decoder = new TextDecoder();
-    let buffer = '';
+    let buffer = "";
     let finished = false;
 
     while (true) {
@@ -161,17 +181,17 @@ async function readStream(body: ReadableStream<Uint8Array>) {
 
         let idx: number;
 
-        while ((idx = buffer.indexOf('\n\n')) !== -1) {
+        while ((idx = buffer.indexOf("\n\n")) !== -1) {
             const event = parseEvent(buffer.slice(0, idx));
             buffer = buffer.slice(idx + 2);
 
             if (!event) continue;
 
-            if (event.name === 'delta') {
+            if (event.name === "delta") {
                 target += event.data.text;
-            } else if (event.name === 'error') {
+            } else if (event.name === "error") {
                 throw new Error(event.data.message);
-            } else if (event.name === 'done') {
+            } else if (event.name === "done") {
                 target = event.data.reply; // versi final yang tersimpan di server
                 finished = true;
             }
@@ -179,7 +199,9 @@ async function readStream(body: ReadableStream<Uint8Array>) {
     }
 
     if (!finished) {
-        throw new Error('The connection was interrupted before the reply was complete.');
+        throw new Error(
+            "The connection was interrupted before the reply was complete.",
+        );
     }
 }
 
@@ -189,11 +211,11 @@ async function send(text?: string) {
     if (!message || pending.value) return;
 
     pending.value = message;
-    error.value = '';
-    input.value = '';
-    target = '';
+    error.value = "";
+    input.value = "";
+    target = "";
     shown = 0;
-    streamText.value = '';
+    streamText.value = "";
     stickToBottom = true;
     scrollDown(true);
     startDrain();
@@ -201,17 +223,20 @@ async function send(text?: string) {
     controller = new AbortController();
 
     try {
-        const res = await fetch(`/projects/${props.projectId}/assistant/stream`, {
-            method: 'POST',
-            signal: controller.signal,
-            headers: {
-                'Content-Type': 'application/json',
-                Accept: 'application/json',
-                'X-Requested-With': 'XMLHttpRequest',
-                'X-XSRF-TOKEN': xsrfToken(),
+        const res = await fetch(
+            `/projects/${props.projectId}/assistant/stream`,
+            {
+                method: "POST",
+                signal: controller.signal,
+                headers: {
+                    "Content-Type": "application/json",
+                    Accept: "application/json",
+                    "X-Requested-With": "XMLHttpRequest",
+                    "X-XSRF-TOKEN": xsrfToken(),
+                },
+                body: JSON.stringify({ message, task_id: props.taskId }),
             },
-            body: JSON.stringify({ message, task_id: props.taskId }),
-        });
+        );
 
         if (!res.ok || !res.body) {
             throw new Error(await errorFromResponse(res));
@@ -222,17 +247,21 @@ async function send(text?: string) {
 
         // Ambil pesan tersimpan (termasuk kartu usulan) dari server
         await new Promise<void>((resolve) =>
-            router.reload({ only: ['messages'], preserveScroll: true, onFinish: () => resolve() }),
+            router.reload({
+                only: ["messages"],
+                preserveScroll: true,
+                onFinish: () => resolve(),
+            }),
         );
     } catch (e) {
-        if ((e as Error).name !== 'AbortError') {
-            error.value = (e as Error).message || 'Failed to get a reply.';
+        if ((e as Error).name !== "AbortError") {
+            error.value = (e as Error).message || "Failed to get a reply.";
             input.value = message; // kembalikan teks supaya tidak perlu mengetik ulang
         }
     } finally {
         stopDrain();
         pending.value = null;
-        streamText.value = '';
+        streamText.value = "";
         controller = null;
         scrollDown();
     }
@@ -248,18 +277,22 @@ function approve(p: Proposal) {
     if (busyProposal.value) return;
 
     busyProposal.value = p.id;
-    error.value = '';
+    error.value = "";
 
-    router.post(`/proposals/${p.id}/approve`, {}, {
-        ...opts,
-        onSuccess: () => emit('approved'),
-        onError: (errors: Record<string, string>) => {
-            error.value = errors.proposal ?? 'Failed to start the drafts.';
+    router.post(
+        `/proposals/${p.id}/approve`,
+        {},
+        {
+            ...opts,
+            onSuccess: () => emit("approved"),
+            onError: (errors: Record<string, string>) => {
+                error.value = errors.proposal ?? "Failed to start the drafts.";
+            },
+            onFinish: () => {
+                busyProposal.value = null;
+            },
         },
-        onFinish: () => {
-            busyProposal.value = null;
-        },
-    });
+    );
 }
 
 function dismiss(p: Proposal) {
@@ -267,17 +300,20 @@ function dismiss(p: Proposal) {
 }
 
 function clearChat() {
-    if (confirm('Clear this conversation?')) {
+    if (confirm("Clear this conversation?")) {
         router.delete(`/projects/${props.projectId}/assistant`, opts);
     }
 }
 
-watch(() => props.messages.length, () => scrollDown());
+watch(
+    () => props.messages.length,
+    () => scrollDown(),
+);
 onMounted(() => scrollDown(true));
 </script>
 
 <template>
-    <div class="flex h-[65vh] flex-col rounded-xl border bg-card">
+    <div class="flex h-full min-h-0 flex-col bg-card">
         <div class="flex items-center justify-between border-b px-4 py-3">
             <div class="flex items-center gap-2">
                 <Sparkles class="h-4 w-4 text-primary" />
@@ -293,16 +329,25 @@ onMounted(() => scrollDown(true));
             </button>
         </div>
 
-        <div v-if="!enabled" class="flex flex-1 items-center justify-center p-6 text-center text-sm text-muted-foreground">
-            The AI assistant is not active. Add an API key in the .env file to enable it.
+        <div
+            v-if="!enabled"
+            class="flex flex-1 items-center justify-center p-6 text-center text-sm text-muted-foreground"
+        >
+            The AI assistant is not active. Add an API key in the .env file to
+            enable it.
         </div>
 
         <template v-else>
-            <div ref="scroller" @scroll.passive="onScroll" class="flex-1 space-y-3 overflow-y-auto p-4">
+            <div
+                ref="scroller"
+                @scroll.passive="onScroll"
+                class="flex-1 space-y-3 overflow-y-auto p-4"
+            >
                 <div v-if="!messages.length && !pending" class="space-y-3">
                     <p class="text-sm text-muted-foreground">
-                        Ask about this project, or ask me to draft other tasks while you work on this one.
-                        I always propose first and only start after you approve.
+                        Ask about this project, or ask me to draft other tasks
+                        while you work on this one. I always propose first and
+                        only start after you approve.
                     </p>
                     <div class="flex flex-wrap gap-2">
                         <button
@@ -318,70 +363,152 @@ onMounted(() => scrollDown(true));
 
                 <div v-for="m in messages" :key="m.id" class="space-y-2">
                     <div v-if="m.role === 'user'" class="flex justify-end">
-                        <div class="max-w-[85%] whitespace-pre-wrap rounded-2xl bg-primary px-3.5 py-2 text-sm text-primary-foreground">
+                        <div
+                            class="max-w-[85%] whitespace-pre-wrap rounded-2xl bg-primary px-3.5 py-2 text-sm text-primary-foreground"
+                        >
                             {{ m.content }}
                         </div>
                     </div>
 
                     <div v-else class="rounded-2xl bg-muted px-4 py-3">
                         <MarkdownView :text="m.content" />
+                        <div
+                            class="mt-2 flex items-center gap-1 border-t border-border/50 pt-2 text-xs"
+                        >
+                            <button
+                                @click="copyMessage(m.content)"
+                                class="rounded px-2 py-1 text-muted-foreground hover:bg-accent hover:text-foreground"
+                            >
+                                Copy
+                            </button>
+                            <button
+                                @click="emit('open-editor', m.content)"
+                                class="rounded px-2 py-1 text-muted-foreground hover:bg-accent hover:text-foreground"
+                            >
+                                Open in editor
+                            </button>
+                        </div>
                     </div>
 
                     <!-- Kartu usulan pekerjaan -->
-                    <div v-if="m.proposal" class="ml-1 space-y-3 rounded-xl border border-primary/30 bg-primary/5 p-3">
+                    <div
+                        v-if="m.proposal"
+                        class="ml-1 space-y-3 rounded-xl border border-primary/30 bg-primary/5 p-3"
+                    >
                         <div class="space-y-0.5">
-                            <p class="text-xs font-semibold uppercase tracking-wide text-primary">Proposed work</p>
-                            <p v-if="m.proposal.summary" class="text-xs text-muted-foreground">{{ m.proposal.summary }}</p>
+                            <p
+                                class="text-xs font-semibold uppercase tracking-wide text-primary"
+                            >
+                                Proposed work
+                            </p>
+                            <p
+                                v-if="m.proposal.summary"
+                                class="text-xs text-muted-foreground"
+                            >
+                                {{ m.proposal.summary }}
+                            </p>
                         </div>
 
                         <ul class="space-y-1.5">
-                            <li v-for="t in m.proposal.tasks" :key="t.task_id" class="flex items-start gap-2 text-sm">
-                                <CheckCircle2 v-if="t.action === 'draft'" class="mt-0.5 h-4 w-4 shrink-0 text-green-500" />
-                                <MinusCircle v-else class="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
+                            <li
+                                v-for="t in m.proposal.tasks"
+                                :key="t.task_id"
+                                class="flex items-start gap-2 text-sm"
+                            >
+                                <CheckCircle2
+                                    v-if="t.action === 'draft'"
+                                    class="mt-0.5 h-4 w-4 shrink-0 text-green-500"
+                                />
+                                <MinusCircle
+                                    v-else
+                                    class="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground"
+                                />
                                 <div class="min-w-0">
-                                    <p :class="{ 'text-muted-foreground': t.action === 'skip' }">{{ t.title }}</p>
+                                    <p
+                                        :class="{
+                                            'text-muted-foreground':
+                                                t.action === 'skip',
+                                        }"
+                                    >
+                                        {{ t.title }}
+                                    </p>
                                     <p class="text-xs text-muted-foreground">
-                                        {{ t.action === 'draft' ? 'Will draft' : 'Skipped' }}<span v-if="t.reason"> · {{ t.reason }}</span>
+                                        {{
+                                            t.action === "draft"
+                                                ? "Will draft"
+                                                : "Skipped"
+                                        }}<span v-if="t.reason">
+                                            · {{ t.reason }}</span
+                                        >
                                     </p>
                                 </div>
                             </li>
                         </ul>
 
-                        <div v-if="m.proposal.status === 'pending'" class="flex gap-2">
+                        <div
+                            v-if="m.proposal.status === 'pending'"
+                            class="flex gap-2"
+                        >
                             <button
                                 @click="approve(m.proposal)"
                                 :disabled="busyProposal === m.proposal.id"
                                 class="rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
                             >
-                                {{ busyProposal === m.proposal.id ? 'Starting...' : 'Approve and start' }}
+                                {{
+                                    busyProposal === m.proposal.id
+                                        ? "Starting..."
+                                        : "Approve and start"
+                                }}
                             </button>
-                            <button @click="dismiss(m.proposal)" class="rounded-lg border px-3 py-1.5 text-xs hover:bg-accent">
+                            <button
+                                @click="dismiss(m.proposal)"
+                                class="rounded-lg border px-3 py-1.5 text-xs hover:bg-accent"
+                            >
                                 Dismiss
                             </button>
                         </div>
-                        <p v-else-if="m.proposal.status === 'approved'" class="text-xs text-green-400">
-                            Approved. Drafts are being written, see the Drafts tab.
+                        <p
+                            v-else-if="m.proposal.status === 'approved'"
+                            class="text-xs text-green-400"
+                        >
+                            Approved. Drafts are being written, see the Drafts
+                            tab.
                         </p>
-                        <p v-else class="text-xs text-muted-foreground">Dismissed.</p>
+                        <p v-else class="text-xs text-muted-foreground">
+                            Dismissed.
+                        </p>
                     </div>
                 </div>
 
                 <!-- Pesan yang sedang berlangsung -->
                 <template v-if="pending">
                     <div class="flex justify-end">
-                        <div class="max-w-[85%] whitespace-pre-wrap rounded-2xl bg-primary px-3.5 py-2 text-sm text-primary-foreground">
+                        <div
+                            class="max-w-[85%] whitespace-pre-wrap rounded-2xl bg-primary px-3.5 py-2 text-sm text-primary-foreground"
+                        >
                             {{ pending }}
                         </div>
                     </div>
 
                     <div class="rounded-2xl bg-muted px-4 py-3">
-                        <MarkdownView v-if="streamText" :text="streamText" streaming />
-                        <p v-else class="animate-pulse text-sm text-muted-foreground">Thinking...</p>
+                        <MarkdownView
+                            v-if="streamText"
+                            :text="streamText"
+                            streaming
+                        />
+                        <p
+                            v-else
+                            class="animate-pulse text-sm text-muted-foreground"
+                        >
+                            Thinking...
+                        </p>
                     </div>
                 </template>
             </div>
 
-            <p v-if="error" class="border-t px-4 py-2 text-xs text-red-400">{{ error }}</p>
+            <p v-if="error" class="border-t px-4 py-2 text-xs text-red-400">
+                {{ error }}
+            </p>
 
             <div class="flex items-end gap-2 border-t p-3">
                 <textarea
