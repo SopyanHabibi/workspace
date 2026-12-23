@@ -7,13 +7,14 @@ import {
     Circle,
     Clock,
     FolderKanban,
-    Plus,
-    Trash2,
-    Target,
     Pencil,
+    Plus,
+    Target,
+    Trash2,
 } from "lucide-vue-next";
 import { computed, ref } from "vue";
-import DatePicker from '@/components/DatePicker.vue';
+import DatePicker from "@/components/DatePicker.vue";
+import Dropdown, { type SelectOption } from "@/components/Dropdown.vue";
 
 interface Task {
     id: number;
@@ -65,6 +66,19 @@ const importanceLabel: Record<number, string> = {
     2: "Medium",
     3: "High",
 };
+
+const importanceOptions: SelectOption[] = [
+    { label: "Low", value: 1 },
+    { label: "Medium", value: 2 },
+    { label: "High", value: 3 },
+];
+
+const statusOptions: SelectOption[] = [
+    { label: "To do", value: "todo" },
+    { label: "In Progress", value: "in_progress" },
+    { label: "Done", value: "done" },
+];
+
 const importanceStyle: Record<number, string> = {
     1: "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-600/20",
     2: "bg-[#D4A843]/15 text-[#9C731B] ring-1 ring-[#D4A843]/30",
@@ -105,6 +119,18 @@ const progress = computed(() =>
         ? Math.round((doneTasks.value / totalTasks.value) * 100)
         : 0,
 );
+
+const stages = computed(() => props.project.stages ?? []);
+
+const stageOptions = computed<SelectOption[]>(() => [
+    { label: "No stage", value: null },
+    ...stages.value.map((s) => ({ label: s.name, value: s.id })),
+]);
+
+const noteTaskOptions = computed<SelectOption[]>(() => [
+    { label: "Not linked to a task", value: null },
+    ...props.project.tasks.map((t) => ({ label: t.title, value: t.id })),
+]);
 
 function addTask() {
     taskForm.post(`/projects/${props.project.id}/tasks`, {
@@ -163,8 +189,6 @@ function taskTitle(taskId: number | null): string | null {
     return props.project.tasks.find((t) => t.id === taskId)?.title ?? null;
 }
 
-const stages = computed(() => props.project.stages ?? []);
-
 const groups = computed<Group[]>(() => {
     if (stages.value.length === 0) {
         return [{ id: null, name: "", tasks: props.project.tasks }];
@@ -218,10 +242,10 @@ function removeStage(g: Group) {
     }
 }
 
-function moveTask(task: Task, value: string) {
+function moveTask(task: Task, stageId: number | null) {
     router.patch(
         `/tasks/${task.id}`,
-        { stage_id: value === "" ? null : Number(value) },
+        { stage_id: stageId },
         { preserveScroll: true },
     );
 }
@@ -347,10 +371,14 @@ function toggleDependency(task: Task, otherId: number, event: Event) {
                     <div class="flex items-center justify-between text-sm">
                         <span class="text-slate-500">Progress</span>
                         <span class="font-medium text-[#0F1F42]">
-                            {{ doneTasks }}/{{ totalTasks }} tasks ({{ progress }}%)
+                            {{ doneTasks }}/{{ totalTasks }} tasks ({{
+                                progress
+                            }}%)
                         </span>
                     </div>
-                    <div class="h-2 w-full overflow-hidden rounded-full bg-slate-100">
+                    <div
+                        class="h-2 w-full overflow-hidden rounded-full bg-slate-100"
+                    >
                         <div
                             class="h-full rounded-full bg-[#D4A843] transition-all duration-500"
                             :style="{ width: progress + '%' }"
@@ -359,7 +387,9 @@ function toggleDependency(task: Task, otherId: number, event: Event) {
                 </div>
 
                 <!-- Meta -->
-                <div class="flex items-center gap-4 border-t border-slate-100 pt-3 text-xs text-slate-500">
+                <div
+                    class="flex items-center gap-4 border-t border-slate-100 pt-3 text-xs text-slate-500"
+                >
                     <div class="flex items-center gap-1.5">
                         <CalendarDays class="h-3.5 w-3.5 text-[#B88B28]" />
                         <span>Due: {{ formatDue(project.due_date) }}</span>
@@ -368,7 +398,9 @@ function toggleDependency(task: Task, otherId: number, event: Event) {
             </div>
 
             <!-- Tabs -->
-            <div class="flex w-fit gap-1 rounded-lg border border-slate-200/80 bg-white p-1">
+            <div
+                class="flex w-fit gap-1 rounded-lg border border-slate-200/80 bg-white p-1"
+            >
                 <button
                     type="button"
                     @click="activeTab = 'tasks'"
@@ -401,7 +433,9 @@ function toggleDependency(task: Task, otherId: number, event: Event) {
                 <div
                     class="space-y-3 rounded-xl border border-slate-200/80 bg-white p-4 shadow-sm shadow-slate-900/5"
                 >
-                    <h2 class="font-serif text-base font-semibold text-[#0F1F42]">
+                    <h2
+                        class="font-serif text-base font-semibold text-[#0F1F42]"
+                    >
                         Add Task
                     </h2>
                     <div class="flex flex-wrap gap-3">
@@ -411,29 +445,23 @@ function toggleDependency(task: Task, otherId: number, event: Event) {
                             class="min-w-48 flex-1 rounded-md border border-slate-200 bg-[#FBF8F1]/60 px-3 py-2 text-sm text-[#111D35] placeholder:text-slate-400 focus:border-[#D4A843] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#D4A843]/25"
                             @keydown.enter="addTask"
                         />
-                        <select
-                            v-model.number="taskForm.importance"
-                            class="rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-[#111D35] focus:border-[#D4A843] focus:outline-none focus:ring-2 focus:ring-[#D4A843]/25"
-                        >
-                            <option :value="1">Low</option>
-                            <option :value="2">Medium</option>
-                            <option :value="3">High</option>
-                        </select>
+                        <Dropdown
+                            v-model="taskForm.importance"
+                            :options="importanceOptions"
+                            :menu-width="150"
+                        />
                         <DatePicker
                             v-model="taskForm.due_at"
                             with-time
                             class="rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-[#111D35] focus:border-[#D4A843] focus:outline-none focus:ring-2 focus:ring-[#D4A843]/25"
                         />
-                        <select
+                        <Dropdown
                             v-if="stages.length"
                             v-model="taskForm.stage_id"
-                            class="rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-[#111D35] focus:border-[#D4A843] focus:outline-none focus:ring-2 focus:ring-[#D4A843]/25"
-                        >
-                            <option :value="null">No stage</option>
-                            <option v-for="s in stages" :key="s.id" :value="s.id">
-                                {{ s.name }}
-                            </option>
-                        </select>
+                            :options="stageOptions"
+                            placeholder="No stage"
+                            :menu-width="180"
+                        />
                         <button
                             type="button"
                             @click="addTask"
@@ -444,7 +472,10 @@ function toggleDependency(task: Task, otherId: number, event: Event) {
                             Add
                         </button>
                     </div>
-                    <p v-if="taskForm.errors.title" class="text-xs text-rose-600">
+                    <p
+                        v-if="taskForm.errors.title"
+                        class="text-xs text-rose-600"
+                    >
                         {{ taskForm.errors.title }}
                     </p>
                 </div>
@@ -457,11 +488,17 @@ function toggleDependency(task: Task, otherId: number, event: Event) {
                     No tasks yet. Add one above.
                 </p>
 
-                <div v-for="g in groups" :key="g.id ?? 'none'" class="space-y-2">
+                <div
+                    v-for="g in groups"
+                    :key="g.id ?? 'none'"
+                    class="space-y-2"
+                >
                     <div v-if="stages.length" class="space-y-1.5 pt-2">
                         <div class="flex items-center justify-between">
                             <div class="flex items-center gap-2">
-                                <h3 class="font-serif text-base font-semibold text-[#0F1F42]">
+                                <h3
+                                    class="font-serif text-base font-semibold text-[#0F1F42]"
+                                >
                                     {{ g.name }}
                                 </h3>
                                 <span class="text-xs text-slate-500">
@@ -487,13 +524,16 @@ function toggleDependency(task: Task, otherId: number, event: Event) {
                                 </button>
                             </div>
                         </div>
-                        <div class="h-1 w-full overflow-hidden rounded-full bg-slate-200/80">
+                        <div
+                            class="h-1 w-full overflow-hidden rounded-full bg-slate-200/80"
+                        >
                             <div
                                 class="h-full rounded-full bg-[#D4A843] transition-all"
                                 :style="{
                                     width:
                                         (g.tasks.length
-                                            ? (doneCount(g) / g.tasks.length) * 100
+                                            ? (doneCount(g) / g.tasks.length) *
+                                              100
                                             : 0) + '%',
                                 }"
                             />
@@ -511,7 +551,9 @@ function toggleDependency(task: Task, otherId: number, event: Event) {
                         :key="t.id"
                         class="rounded-xl border border-slate-200/80 bg-white shadow-sm shadow-slate-900/5 transition-colors hover:border-[#D4A843]/50"
                     >
-                        <div class="flex flex-wrap items-center gap-3 p-4 sm:flex-nowrap">
+                        <div
+                            class="flex flex-wrap items-center gap-3 p-4 sm:flex-nowrap"
+                        >
                             <button
                                 type="button"
                                 @click="
@@ -571,44 +613,23 @@ function toggleDependency(task: Task, otherId: number, event: Event) {
                                 {{ importanceLabel[t.importance] }}
                             </span>
 
-                            <select
+                            <Dropdown
                                 v-if="stages.length"
-                                :value="t.stage_id ?? ''"
-                                @change="
-                                    moveTask(
-                                        t,
-                                        ($event.target as HTMLSelectElement).value,
-                                    )
-                                "
-                                class="shrink-0 rounded-md border border-slate-200 bg-white px-2 py-1 text-xs text-[#111D35] focus:border-[#D4A843] focus:outline-none focus:ring-2 focus:ring-[#D4A843]/25"
-                                title="Move to stage"
-                            >
-                                <option value="">No stage</option>
-                                <option
-                                    v-for="s in stages"
-                                    :key="s.id"
-                                    :value="s.id"
-                                >
-                                    {{ s.name }}
-                                </option>
-                            </select>
+                                :model-value="t.stage_id"
+                                :options="stageOptions"
+                                size="sm"
+                                :menu-width="170"
+                                @change="(val) => moveTask(t, val as number | null)"
+                            />
 
-                            <select
-                                :value="t.status"
+                            <Dropdown
+                                :model-value="t.status"
+                                :options="statusOptions"
                                 :disabled="isBlocked(t)"
-                                @change="
-                                    setStatus(
-                                        t,
-                                        ($event.target as HTMLSelectElement)
-                                            .value as Task['status'],
-                                    )
-                                "
-                                class="shrink-0 rounded-md border border-slate-200 bg-white px-2 py-1 text-xs text-[#111D35] focus:border-[#D4A843] focus:outline-none focus:ring-2 focus:ring-[#D4A843]/25 disabled:cursor-not-allowed disabled:opacity-50"
-                            >
-                                <option value="todo">To do</option>
-                                <option value="in_progress">In Progress</option>
-                                <option value="done">Done</option>
-                            </select>
+                                size="sm"
+                                :menu-width="150"
+                                @change="(val) => setStatus(t, val as Task['status'])"
+                            />
 
                             <Link
                                 v-if="t.status !== 'done' && !isBlocked(t)"
@@ -632,7 +653,9 @@ function toggleDependency(task: Task, otherId: number, event: Event) {
                             v-if="project.tasks.length > 1"
                             class="border-t border-slate-100 px-4 py-2 text-xs"
                         >
-                            <summary class="cursor-pointer text-slate-500 hover:text-[#0F1F42]">
+                            <summary
+                                class="cursor-pointer text-slate-500 hover:text-[#0F1F42]"
+                            >
                                 Depends on ({{ t.dependencies?.length ?? 0 }})
                             </summary>
                             <div class="mt-2 space-y-1.5">
@@ -651,7 +674,9 @@ function toggleDependency(task: Task, otherId: number, event: Event) {
                                                 (d) => d.id === o.id,
                                             )
                                         "
-                                        @change="toggleDependency(t, o.id, $event)"
+                                        @change="
+                                            toggleDependency(t, o.id, $event)
+                                        "
                                     />
                                     <span
                                         :class="{
@@ -691,7 +716,9 @@ function toggleDependency(task: Task, otherId: number, event: Event) {
                 <div
                     class="space-y-3 rounded-xl border border-slate-200/80 bg-white p-4 shadow-sm shadow-slate-900/5"
                 >
-                    <h2 class="font-serif text-base font-semibold text-[#0F1F42]">
+                    <h2
+                        class="font-serif text-base font-semibold text-[#0F1F42]"
+                    >
                         Add Note
                     </h2>
                     <input
@@ -705,20 +732,14 @@ function toggleDependency(task: Task, otherId: number, event: Event) {
                         rows="3"
                         class="w-full rounded-md border border-slate-200 bg-[#FBF8F1]/60 px-3 py-2 text-sm text-[#111D35] placeholder:text-slate-400 focus:border-[#D4A843] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#D4A843]/25"
                     />
-                    <div class="flex flex-wrap items-center justify-between gap-3">
-                        <select
+                    <div
+                        class="flex flex-wrap items-center justify-between gap-3"
+                    >
+                        <Dropdown
                             v-model="noteForm.task_id"
-                            class="rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-[#111D35] focus:border-[#D4A843] focus:outline-none focus:ring-2 focus:ring-[#D4A843]/25"
-                        >
-                            <option :value="null">Not linked to a task</option>
-                            <option
-                                v-for="t in project.tasks"
-                                :key="t.id"
-                                :value="t.id"
-                            >
-                                {{ t.title }}
-                            </option>
-                        </select>
+                            :options="noteTaskOptions"
+                            :menu-width="260"
+                        />
                         <button
                             type="button"
                             @click="addNote"
