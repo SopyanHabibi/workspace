@@ -11,8 +11,16 @@ import {
     Trash2,
     X,
 } from "lucide-vue-next";
-import { computed, onBeforeUnmount, onMounted, ref, type Directive } from "vue";
+import {
+    computed,
+    onBeforeUnmount,
+    onMounted,
+    ref,
+    watch,
+    type Directive,
+} from "vue";
 import { toast } from "vue-sonner";
+import Dropdown, { type SelectOption } from "@/components/Dropdown.vue";
 
 interface NoteItem {
     id: number;
@@ -51,8 +59,43 @@ const form = useForm({
     task_id: null as number | null,
 });
 
+const typeOptions: SelectOption[] = [
+    { label: "Personal", value: "personal" },
+    { label: "Project Note", value: "project" },
+    { label: "Task Note", value: "task" },
+];
+
+const projectOptions = computed<SelectOption[]>(() => [
+    { label: "Select project...", value: null },
+    ...props.projects.map((p) => ({ label: p.name, value: p.id })),
+]);
+
 const availableTasks = computed(
     () => props.projects.find((p) => p.id === form.project_id)?.tasks ?? [],
+);
+
+const taskOptions = computed<SelectOption[]>(() => [
+    { label: "Select task...", value: null },
+    ...availableTasks.value.map((t) => ({ label: t.title, value: t.id })),
+]);
+
+watch(
+    () => form.type,
+    (newType) => {
+        if (newType === "personal") {
+            form.project_id = null;
+            form.task_id = null;
+        } else if (newType === "project") {
+            form.task_id = null;
+        }
+    },
+);
+
+watch(
+    () => form.project_id,
+    () => {
+        form.task_id = null;
+    },
 );
 
 const tabs = [
@@ -155,6 +198,59 @@ function confirmDelete() {
     });
 }
 
+let savedScrollY = 0;
+let savedHtmlOverflow = "";
+let savedBodyStyle = "";
+
+function lockBackgroundScroll(locked: boolean) {
+    if (typeof document === "undefined") return;
+
+    const html = document.documentElement;
+    const body = document.body;
+
+    if (locked) {
+        if (body.dataset.modalScrollLocked === "true") return;
+        savedScrollY = window.scrollY;
+        savedHtmlOverflow = html.style.overflow;
+        savedBodyStyle = body.getAttribute("style") ?? "";
+
+        const scrollbarWidth = window.innerWidth - html.clientWidth;
+
+        html.style.overflow = "hidden";
+        body.dataset.modalScrollLocked = "true";
+        body.style.position = "fixed";
+        body.style.top = `-${savedScrollY}px`;
+        body.style.left = "0";
+        body.style.right = "0";
+        body.style.width = "100%";
+        body.style.overflow = "hidden";
+        if (scrollbarWidth > 0) {
+            body.style.paddingRight = `${scrollbarWidth}px`;
+        }
+    } else {
+        if (body.dataset.modalScrollLocked !== "true") return;
+
+        html.style.overflow = savedHtmlOverflow;
+        if (savedBodyStyle) {
+            body.setAttribute("style", savedBodyStyle);
+        } else {
+            body.removeAttribute("style");
+        }
+        delete body.dataset.modalScrollLocked;
+        window.scrollTo(0, savedScrollY);
+    }
+}
+
+watch(noteToDelete, (val) => {
+    lockBackgroundScroll(Boolean(val));
+});
+
+function handleKeydown(e: KeyboardEvent) {
+    if (e.key === "Escape" && noteToDelete.value) {
+        cancelDelete();
+    }
+}
+
 let observer: IntersectionObserver | null = null;
 
 const vReveal: Directive<HTMLElement, number | undefined> = {
@@ -213,9 +309,12 @@ const unsubError = router.on("error", () => {
 
 onMounted(() => {
     isNavigating.value = false;
+    window.addEventListener("keydown", handleKeydown);
 });
 
 onBeforeUnmount(() => {
+    window.removeEventListener("keydown", handleKeydown);
+    lockBackgroundScroll(false);
     observer?.disconnect();
     unsubStart();
     unsubFinish();
@@ -231,19 +330,28 @@ onBeforeUnmount(() => {
         v-if="isNavigating"
         class="fixed inset-x-0 top-0 z-[70] h-0.5 overflow-hidden bg-[#0F1F42]/30"
     >
-        <div class="ss-bar-slide h-full w-1/3 bg-gradient-to-r from-transparent via-[#D4A843] to-[#E0B756]" />
+        <div
+            class="ss-bar-slide h-full w-1/3 bg-gradient-to-r from-transparent via-[#D4A843] to-[#E0B756]"
+        />
     </div>
 
     <div class="page-enter min-h-screen bg-[#FBF8F1] text-[#111D35]">
         <div class="mx-auto w-full max-w-5xl space-y-6 p-6 sm:p-8">
             <!-- Header -->
-            <div v-reveal="0" class="flex flex-wrap items-start justify-between gap-4">
+            <div
+                v-reveal="0"
+                class="flex flex-wrap items-start justify-between gap-4"
+            >
                 <div>
-                    <div class="mb-1.5 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.2em] text-[#B88B28]">
+                    <div
+                        class="mb-1.5 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.2em] text-[#B88B28]"
+                    >
                         <span class="h-[1px] w-5 bg-[#B88B28]"></span>
                         Catatan Kuliah
                     </div>
-                    <h1 class="font-serif text-3xl font-semibold tracking-tight text-[#0F1F42]">
+                    <h1
+                        class="font-serif text-3xl font-semibold tracking-tight text-[#0F1F42]"
+                    >
                         Notes
                     </h1>
                     <p class="mt-1 text-sm text-slate-600">
@@ -273,8 +381,14 @@ onBeforeUnmount(() => {
                     v-if="showForm"
                     class="space-y-4 rounded-xl border border-[#D4A843]/40 bg-white p-5 shadow-sm"
                 >
-                    <div class="flex items-center justify-between border-b border-slate-100 pb-3">
-                        <h2 class="font-serif text-lg font-semibold text-[#0F1F42]">New Note</h2>
+                    <div
+                        class="flex items-center justify-between border-b border-slate-100 pb-3"
+                    >
+                        <h2
+                            class="font-serif text-lg font-semibold text-[#0F1F42]"
+                        >
+                            New Note
+                        </h2>
                         <button
                             type="button"
                             @click="showForm = false"
@@ -286,64 +400,67 @@ onBeforeUnmount(() => {
 
                     <div class="grid gap-3 sm:grid-cols-2">
                         <div class="space-y-1">
-                            <label class="text-xs font-medium text-slate-600">Title *</label>
+                            <label class="text-xs font-medium text-slate-600"
+                                >Title *</label
+                            >
                             <input
                                 v-model="form.title"
                                 placeholder="Note title"
                                 class="w-full rounded-md border border-slate-200 bg-[#FBF8F1]/60 px-3 py-2 text-sm text-[#111D35] placeholder:text-slate-400 focus:border-[#D4A843] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#D4A843]/25"
                             />
-                            <p v-if="form.errors.title" class="text-xs text-rose-600">
+                            <p
+                                v-if="form.errors.title"
+                                class="text-xs text-rose-600"
+                            >
                                 {{ form.errors.title }}
                             </p>
                         </div>
 
                         <div class="space-y-1">
-                            <label class="text-xs font-medium text-slate-600">Type</label>
-                            <select
-                                v-model="form.type"
-                                class="w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-[#111D35] focus:border-[#D4A843] focus:outline-none focus:ring-2 focus:ring-[#D4A843]/25"
+                            <label class="text-xs font-medium text-slate-600"
+                                >Type</label
                             >
-                                <option value="personal">Personal</option>
-                                <option value="project">Project Note</option>
-                                <option value="task">Task Note</option>
-                            </select>
+                            <Dropdown
+                                v-model="form.type"
+                                :options="typeOptions"
+                                :menu-width="200"
+                                class="w-full"
+                            />
                         </div>
 
                         <!-- Project selector (muncul kalau tipe project/task) -->
                         <div v-if="form.type !== 'personal'" class="space-y-1">
-                            <label class="text-xs font-medium text-slate-600">Project *</label>
-                            <select
-                                v-model="form.project_id"
-                                class="w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-[#111D35] focus:border-[#D4A843] focus:outline-none focus:ring-2 focus:ring-[#D4A843]/25"
+                            <label class="text-xs font-medium text-slate-600"
+                                >Project *</label
                             >
-                                <option :value="null">Select project...</option>
-                                <option v-for="p in projects" :key="p.id" :value="p.id">
-                                    {{ p.name }}
-                                </option>
-                            </select>
+                            <Dropdown
+                                v-model="form.project_id"
+                                :options="projectOptions"
+                                placeholder="Select project..."
+                                :menu-width="260"
+                                class="w-full"
+                            />
                         </div>
 
                         <!-- Task selector (muncul kalau tipe task) -->
                         <div v-if="form.type === 'task'" class="space-y-1">
-                            <label class="text-xs font-medium text-slate-600">Task *</label>
-                            <select
-                                v-model="form.task_id"
-                                class="w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-[#111D35] focus:border-[#D4A843] focus:outline-none focus:ring-2 focus:ring-[#D4A843]/25"
+                            <label class="text-xs font-medium text-slate-600"
+                                >Task *</label
                             >
-                                <option :value="null">Select task...</option>
-                                <option
-                                    v-for="t in availableTasks"
-                                    :key="t.id"
-                                    :value="t.id"
-                                >
-                                    {{ t.title }}
-                                </option>
-                            </select>
+                            <Dropdown
+                                v-model="form.task_id"
+                                :options="taskOptions"
+                                placeholder="Select task..."
+                                :menu-width="260"
+                                class="w-full"
+                            />
                         </div>
                     </div>
 
                     <div class="space-y-1">
-                        <label class="text-xs font-medium text-slate-600">Content</label>
+                        <label class="text-xs font-medium text-slate-600"
+                            >Content</label
+                        >
                         <textarea
                             v-model="form.content"
                             placeholder="Write your note here..."
@@ -385,7 +502,10 @@ onBeforeUnmount(() => {
             </div>
 
             <!-- Tabs -->
-            <div v-reveal="140" class="flex w-fit flex-wrap gap-1 rounded-lg border border-slate-200/80 bg-white p-1 shadow-sm">
+            <div
+                v-reveal="140"
+                class="flex w-fit flex-wrap gap-1 rounded-lg border border-slate-200/80 bg-white p-1 shadow-sm"
+            >
                 <button
                     v-for="tab in tabs"
                     :key="tab.label"
@@ -427,7 +547,10 @@ onBeforeUnmount(() => {
                         >
                             {{ typeLabel[n.type] }}
                         </span>
-                        <Pin v-if="n.is_pinned" class="h-3.5 w-3.5 text-[#B88B28]" />
+                        <Pin
+                            v-if="n.is_pinned"
+                            class="h-3.5 w-3.5 text-[#B88B28]"
+                        />
                     </div>
 
                     <!-- Title & content -->
@@ -486,7 +609,10 @@ onBeforeUnmount(() => {
                                 class="rounded-md p-1.5 text-slate-500 transition-colors hover:bg-[#FBF8F1] hover:text-[#0F1F42]"
                                 :title="n.is_pinned ? 'Unpin' : 'Pin'"
                             >
-                                <PinOff v-if="n.is_pinned" class="h-3.5 w-3.5" />
+                                <PinOff
+                                    v-if="n.is_pinned"
+                                    class="h-3.5 w-3.5"
+                                />
                                 <Pin v-else class="h-3.5 w-3.5" />
                             </button>
                             <button
@@ -499,9 +625,7 @@ onBeforeUnmount(() => {
                             </button>
                         </div>
 
-                        <span
-                            class="text-xs text-slate-400 group-hover:hidden"
-                        >
+                        <span class="text-xs text-slate-400 group-hover:hidden">
                             {{ formatUpdated(n.updated_at) }}
                         </span>
                     </div>
@@ -509,71 +633,78 @@ onBeforeUnmount(() => {
             </div>
 
             <!-- Delete Confirmation Modal -->
-            <Transition
-                enter-active-class="transition duration-200 ease-out"
-                enter-from-class="opacity-0"
-                enter-to-class="opacity-100"
-                leave-active-class="transition duration-150 ease-in"
-                leave-from-class="opacity-100"
-                leave-to-class="opacity-0"
-            >
-                <div
-                    v-if="noteToDelete"
-                    class="fixed inset-0 z-50 flex items-center justify-center bg-[#0B1730]/60 p-4 backdrop-blur-sm"
-                    @click.self="cancelDelete"
+            <Teleport to="body">
+                <Transition
+                    enter-active-class="transition duration-200 ease-out"
+                    enter-from-class="opacity-0"
+                    enter-to-class="opacity-100"
+                    leave-active-class="transition duration-150 ease-in"
+                    leave-from-class="opacity-100"
+                    leave-to-class="opacity-0"
                 >
                     <div
-                        class="w-full max-w-md space-y-5 rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl"
-                        role="dialog"
-                        aria-modal="true"
-                        aria-labelledby="delete-modal-title"
+                        v-if="noteToDelete"
+                        class="fixed inset-0 z-[60] flex items-center justify-center overflow-y-auto overscroll-none touch-none bg-[#0B1730]/60 p-4 backdrop-blur-sm"
+                        @click.self="cancelDelete"
                     >
                         <div
-                            class="flex h-12 w-12 items-center justify-center rounded-xl border border-rose-200 bg-rose-50 text-rose-600"
+                            class="touch-auto w-full max-w-md space-y-5 rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl"
+                            role="dialog"
+                            aria-modal="true"
+                            aria-labelledby="delete-modal-title"
                         >
-                            <Trash2 class="h-6 w-6" />
-                        </div>
-
-                        <div class="space-y-2">
-                            <h2 id="delete-modal-title" class="font-serif text-xl font-semibold text-[#0F1F42]">
-                                Delete Note?
-                            </h2>
-
-                            <p class="text-sm leading-relaxed text-slate-600">
-                                Are you sure you want to delete
-                                <span class="font-semibold text-[#0F1F42]">
-                                    "{{ noteToDelete.title }}" </span
-                                >? This action cannot be undone.
-                            </p>
-                        </div>
-
-                        <div class="flex justify-end gap-3 pt-2">
-                            <button
-                                type="button"
-                                @click="cancelDelete"
-                                :disabled="deletingNoteId !== null"
-                                class="rounded-md border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-50 disabled:opacity-50"
+                            <div
+                                class="flex h-12 w-12 items-center justify-center rounded-xl border border-rose-200 bg-rose-50 text-rose-600"
                             >
-                                Cancel
-                            </button>
+                                <Trash2 class="h-6 w-6" />
+                            </div>
 
-                            <button
-                                type="button"
-                                @click="confirmDelete"
-                                :disabled="deletingNoteId !== null"
-                                class="flex items-center gap-2 rounded-md bg-rose-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-rose-700 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
-                            >
-                                <Trash2 class="h-4 w-4" />
-                                {{
-                                    deletingNoteId !== null
-                                        ? "Deleting..."
-                                        : "Delete Note"
-                                }}
-                            </button>
+                            <div class="space-y-2">
+                                <h2
+                                    id="delete-modal-title"
+                                    class="font-serif text-xl font-semibold text-[#0F1F42]"
+                                >
+                                    Delete Note?
+                                </h2>
+
+                                <p
+                                    class="text-sm leading-relaxed text-slate-600"
+                                >
+                                    Are you sure you want to delete
+                                    <span class="font-semibold text-[#0F1F42]">
+                                        "{{ noteToDelete.title }}" </span
+                                    >? This action cannot be undone.
+                                </p>
+                            </div>
+
+                            <div class="flex justify-end gap-3 pt-2">
+                                <button
+                                    type="button"
+                                    @click="cancelDelete"
+                                    :disabled="deletingNoteId !== null"
+                                    class="rounded-md border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-50 disabled:opacity-50"
+                                >
+                                    Cancel
+                                </button>
+
+                                <button
+                                    type="button"
+                                    @click="confirmDelete"
+                                    :disabled="deletingNoteId !== null"
+                                    class="flex items-center gap-2 rounded-md bg-rose-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-rose-700 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
+                                >
+                                    <Trash2 class="h-4 w-4" />
+                                    {{
+                                        deletingNoteId !== null
+                                            ? "Deleting..."
+                                            : "Delete Note"
+                                    }}
+                                </button>
+                            </div>
                         </div>
                     </div>
-                </div>
-            </Transition>
+                </Transition>
+            </Teleport>
         </div>
     </div>
 </template>
