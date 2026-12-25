@@ -23,7 +23,7 @@ hljs.registerLanguage('sql', sql);
 hljs.registerLanguage('typescript', typescript);
 hljs.registerLanguage('xml', xml);
 
-function createRenderer(highlight: boolean): MarkdownIt {
+function createRenderer(highlight: boolean): ReturnType<typeof MarkdownIt> {
     // html: false -> tag HTML mentah dari AI di-escape, bukan dijalankan
     const md = new MarkdownIt({ html: false, linkify: true, breaks: true });
 
@@ -69,4 +69,13 @@ export function renderMarkdown(text: string, highlight = true): string {
     const html = (highlight ? fullRenderer : fastRenderer).render(text);
 
     return DOMPurify.sanitize(html);
+}
+
+// Konversi sekali pakai: markdown mentah (dari AI) -> HTML polos untuk mengisi TipTap.
+// Beda dari renderMarkdown(): tidak ada pembungkus UI (tombol copy, dsb), supaya
+// TipTap bisa mem-parsing <pre><code class="language-xxx"> apa adanya.
+const importRenderer = new MarkdownIt({ html: false, linkify: true, breaks: true });
+
+export function markdownToEditorHtml(text: string): string {
+    return DOMPurify.sanitize(importRenderer.render(text));
 }

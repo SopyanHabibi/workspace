@@ -1,13 +1,16 @@
 <script setup lang="ts">
 import { Copy, Loader2, NotebookPen, Trash2 } from 'lucide-vue-next';
-import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import MarkdownView from '@/components/MarkdownView.vue';
+import TurndownService from 'turndown';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import TiptapEditor from '@/components/TiptapEditor.vue';
+import { markdownToEditorHtml } from '@/lib/markdown';
 import { errorMessage, sendJson } from '@/lib/http';
 
-// CodeMirror baru diunduh saat editor pertama kali dibuka
-const DraftEditor = defineAsyncComponent(() => import('@/components/DraftEditor.vue'));
-
-const props = defineProps<{ draftId: number; initialContent: string }>();
+const props = defineProps<{
+    draftId: number;
+    initialContent: string;
+    initialFormat: 'markdown' | 'html';
+}>();
 
 const emit = defineEmits<{
     saved: [content: string];
@@ -18,16 +21,19 @@ const emit = defineEmits<{
 
 type SaveState = 'saved' | 'dirty' | 'saving' | 'error';
 
-const content = ref(props.initialContent);
-const savedContent = ref(props.initialContent);
+// Draf lama (format markdown) dikonversi sekali ke HTML saat dibuka.
+// Setelah itu, semua yang disimpan selalu HTML.
+const initialHtml =
+    props.initialFormat === 'markdown' ? markdownToEditorHtml(props.initialContent) : props.initialContent;
+
+const content = ref(initialHtml);
+const savedContent = ref(initialHtml);
 const saveState = ref<SaveState>('saved');
 const saveError = ref('');
-const mode = ref<'edit' | 'split' | 'preview'>('edit');
-const previewText = ref(props.initialContent);
+const mode = ref<'preview' | 'edit'>('preview'); // default: Preview
 const copied = ref(false);
 
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
-let previewTimer: ReturnType<typeof setTimeout> | null = null;
 
 const saveLabel = computed(
     () =>
@@ -84,24 +90,23 @@ watch(content, (value) => {
     if (value !== savedContent.value) {
         saveTimer = setTimeout(save, 1500); // simpan otomatis 1,5 detik setelah berhenti mengetik
     }
-
-    // Preview diperbarui dengan jeda, dan tidak sama sekali saat mode Edit
-    if (mode.value !== 'edit') {
-        if (previewTimer) clearTimeout(previewTimer);
-
-        previewTimer = setTimeout(() => (previewText.value = value), 200);
-    }
-});
-
-watch(mode, (m) => {
-    if (m !== 'edit') previewText.value = content.value;
 });
 
 async function copy() {
-    await navigator.clipboard.writeText(content.value);
+    const el = document.createElement('div');
+    el.innerHTML = content.value;
+    await navigator.clipboard.writeText(el.textContent ?? '');
     copied.value = true;
     setTimeout(() => (copied.value = false), 1500);
 }
+
+const turndown = new TurndownService({ headingStyle: 'atx', codeBlockStyle: 'fenced' });
+
+function toMarkdown(): string {
+    return turndown.turndown(content.value);
+}
+
+defineExpose({ save, toMarkdown });
 
 function warnUnsaved(e: BeforeUnloadEvent) {
     if (saveState.value !== 'saved') {
@@ -117,12 +122,8 @@ onBeforeUnmount(() => {
 
     if (saveTimer) clearTimeout(saveTimer);
 
-    if (previewTimer) clearTimeout(previewTimer);
-
     if (saveState.value !== 'saved') void save(); // upaya terakhir saat panel ditutup
 });
-
-defineExpose({ save });
 </script>
 
 <template>
@@ -130,7 +131,7 @@ defineExpose({ save });
         <div class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b px-3 py-1.5">
             <div class="flex items-center gap-0.5 rounded-md border p-0.5 text-xs">
                 <button
-                    v-for="m in (['edit', 'split', 'preview'] as const)"
+                    v-for="m in (['preview', 'edit'] as const)"
                     :key="m"
                     @click="mode = m"
                     class="rounded px-2.5 py-1 capitalize transition-colors"
@@ -164,16 +165,11 @@ defineExpose({ save });
             </div>
         </div>
 
-        <div class="grid min-h-0 flex-1 grid-cols-1" :class="{ 'md:grid-cols-2 md:divide-x': mode === 'split' }">
-            <div v-show="mode !== 'preview'" class="min-h-0 overflow-hidden">
-                <DraftEditor v-model="content" @save="save" />
+        <div class="min-h-0 flex-1">
+            <div v-if="mode === 'preview'" class="h-full overflow-y-auto px-6 py-4">
+                <div class="md" v-html="content" />
             </div>
-
-            <div v-show="mode !== 'edit'" class="min-h-0 overflow-y-auto p-6">
-                <div class="mx-auto max-w-3xl">
-                    <MarkdownView :text="previewText" />
-                </div>
-            </div>
+            <TiptapEditor v-else v-model="content" @save="save" />
         </div>
     </div>
 </template>
