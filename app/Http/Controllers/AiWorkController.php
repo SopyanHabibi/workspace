@@ -116,11 +116,13 @@ class AiWorkController extends Controller
             throw ValidationException::withMessages(['draft' => 'Draf belum siap.']);
         }
 
+        $content = $request->string('content_override')->toString();
+
         $note = $draft->project->notes()->create([
             'title' => Str::limit('Draf AI: ' . $draft->task->title, 250, ''),
             'type' => 'task',
             'task_id' => $draft->task_id,
-            'content' => $draft->content,
+            'content' => $content !== '' ? $content : $draft->content,
         ]);
 
         $request->user()->activityLogs()->create([
@@ -150,12 +152,12 @@ class AiWorkController extends Controller
             'task_id' => $task->id,
             'status' => 'ready',
             'content' => $data['content'],
+            'format' => 'markdown', // jawaban asisten masih berupa teks markdown
         ]);
 
         return back();
     }
 
-    // Simpan otomatis dari editor (JSON, tanpa memuat ulang halaman)
     public function updateDraft(Request $request, TaskDraft $draft)
     {
         Gate::authorize('update', $draft->project);
@@ -167,10 +169,11 @@ class AiWorkController extends Controller
         }
 
         $data = $request->validate([
-            'content' => ['present', 'nullable', 'string', 'max:200000'],
+            'content' => ['present', 'nullable', 'string', 'max:300000'],
         ]);
 
-        $draft->update(['content' => $data['content'] ?? '']);
+        // Begitu disimpan dari editor, draf permanen berformat HTML
+        $draft->update(['content' => $data['content'] ?? '', 'format' => 'html']);
 
         return response()->json(['saved' => true, 'updated_at' => $draft->updated_at]);
     }

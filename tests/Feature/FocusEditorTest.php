@@ -22,6 +22,7 @@ function readyDraft(User $user, $project, $task, string $content = 'Isi awal'): 
         'project_id' => $project->id,
         'task_id' => $task->id,
         'status' => 'ready',
+        'format' => 'markdown',
         'content' => $content,
     ]);
 }
@@ -122,4 +123,32 @@ it('redirects away from a blocked task', function () {
     $this->actingAs($user)
         ->get(route('focus.show', $b))
         ->assertRedirect(route('projects.show', $project));
+});
+
+it('marks a draft as html format once edited through the editor', function () {
+    $user = User::factory()->create();
+    [$project, $a] = focusFixture($user);
+    $draft = readyDraft($user, $project, $a);
+
+    expect($draft->format)->toBe('markdown');
+
+    $this->actingAs($user)->patchJson(route('drafts.update', $draft), ['content' => '<p>Edited</p>']);
+
+    expect($draft->fresh()->format)->toBe('html');
+});
+
+it('includes the task activity timeline on the focus page', function () {
+    $user = User::factory()->create();
+    [, $a] = focusFixture($user);
+
+    $user->activityLogs()->create([
+        'action' => 'created',
+        'subject_type' => \App\Models\Task::class,
+        'subject_id' => $a->id,
+        'description' => "Membuat tugas \"{$a->title}\"",
+    ]);
+
+    $this->actingAs($user)
+        ->get(route('focus.show', $a))
+        ->assertInertia(fn ($page) => $page->has('activity', 1));
 });

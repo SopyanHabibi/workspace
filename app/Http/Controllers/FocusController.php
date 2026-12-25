@@ -2,11 +2,12 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\ActivityLog;
+use App\Models\AiMessage;
 use App\Models\FocusSession;
 use App\Models\Task;
 use App\Models\TaskChecklistItem;
 use App\Models\TaskDraft;
-use App\Models\AiMessage;
 use App\Services\Ai\ProjectAssistant;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -92,6 +93,7 @@ class FocusController extends Controller
             'aiEnabled' => ProjectAssistant::enabled(),
             'drafts' => TaskDraft::with('task:id,title')
                 ->where('project_id', $task->project_id)
+                ->select(['id', 'project_id', 'task_id', 'status', 'format', 'content', 'error'])
                 ->latest('id')
                 ->take(30)
                 ->get()
@@ -100,10 +102,58 @@ class FocusController extends Controller
                     'task_id' => $d->task_id,
                     'task_title' => $d->task?->title,
                     'status' => $d->status,
+                    'format' => $d->format,
                     'content' => $d->content,
                     'error' => $d->error,
                 ]),
+            'activity' => $this->buildActivity($task),
         ]);
+    }
+
+    private function buildActivity(Task $task): \Illuminate\Support\Collection
+    {
+        $logs = ActivityLog::where('subject_type', Task::class)
+            ->where('subject_id', $task->id)
+            ->get()
+            ->map(fn($l) => [
+                'type' => match ($l->action) {
+                    'completed' => 'completed',
+                    'focused' => 'focus',
+                    default => 'created',
+                },
+                'label' => $l->description,
+                'at' => $l->created_at?->toIso8601String() ?? '',
+                '_sort' => $l->created_at?->timestamp ?? 0,
+            ]);
+
+        $sessions = FocusSession::where('task_id', $task->id)
+            ->get()
+            ->map(fn($s) => [
+                'type' => 'focus',
+                'label' => "Fokus {$s->minutes} menit",
+                'at' => $s->created_at?->toIso8601String() ?? '',
+                '_sort' => $s->created_at?->timestamp ?? 0,
+            ]);
+
+        $drafts = TaskDraft::where('task_id', $task->id)
+            ->where('status', 'ready')
+            ->get()
+            ->map(fn($d) => [
+                'type' => 'draft',
+                'label' => 'Draf AI siap ditinjau',
+                'at' => $d->updated_at?->toIso8601String() ?? '',
+                '_sort' => $d->updated_at?->timestamp ?? 0,
+            ]);
+
+        return $logs->concat($sessions)->concat($drafts)
+            ->sortByDesc('_sort')
+            ->take(15)
+            ->map(fn($item) => [
+                'type' => $item['type'],
+                'label' => $item['label'],
+                'at' => $item['at'],
+            ])
+            ->values();
     }
 
     public function logSession(Request $request, Task $task)

@@ -249,7 +249,6 @@ async function send(text?: string) {
         await new Promise<void>((resolve) =>
             router.reload({
                 only: ["messages"],
-                preserveScroll: true,
                 onFinish: () => resolve(),
             }),
         );
