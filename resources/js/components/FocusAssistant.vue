@@ -79,8 +79,6 @@ function copyMessage(text: string) {
 }
 
 // ---------- Efek mengetik ----------
-// Teks yang tiba dari server ditampung di `target`, lalu dikeluarkan bertahap.
-// Semakin banyak antrean, semakin cepat, jadi tidak pernah tertinggal jauh.
 let target = "";
 let shown = 0;
 let drainTimer: ReturnType<typeof setInterval> | null = null;
@@ -97,7 +95,6 @@ function startDrain() {
             shown + Math.max(3, Math.ceil(backlog / 10)),
         );
 
-        // Jangan memotong pasangan surrogate (emoji)
         const last = target.charCodeAt(shown - 1);
 
         if (last >= 0xd800 && last <= 0xdbff) shown++;
@@ -192,7 +189,7 @@ async function readStream(body: ReadableStream<Uint8Array>) {
             } else if (event.name === "error") {
                 throw new Error(event.data.message);
             } else if (event.name === "done") {
-                target = event.data.reply; // versi final yang tersimpan di server
+                target = event.data.reply;
                 finished = true;
             }
         }
@@ -243,9 +240,8 @@ async function send(text?: string) {
         }
 
         await readStream(res.body);
-        await waitDrained(); // biarkan efek mengetik selesai dulu
+        await waitDrained();
 
-        // Ambil pesan tersimpan (termasuk kartu usulan) dari server
         await new Promise<void>((resolve) =>
             router.reload({
                 only: ["messages"],
@@ -255,7 +251,7 @@ async function send(text?: string) {
     } catch (e) {
         if ((e as Error).name !== "AbortError") {
             error.value = (e as Error).message || "Failed to get a reply.";
-            input.value = message; // kembalikan teks supaya tidak perlu mengetik ulang
+            input.value = message;
         }
     } finally {
         stopDrain();
@@ -312,16 +308,16 @@ onMounted(() => scrollDown(true));
 </script>
 
 <template>
-    <div class="flex h-full min-h-0 flex-col bg-card">
-        <div class="flex items-center justify-between border-b px-4 py-3">
+    <div class="flex h-full min-h-0 flex-col bg-white text-[#111D35]">
+        <div class="flex items-center justify-between border-b border-slate-200/80 bg-[#FBF8F1]/80 px-4 py-3">
             <div class="flex items-center gap-2">
-                <Sparkles class="h-4 w-4 text-primary" />
-                <h2 class="text-sm font-semibold">Project assistant</h2>
+                <Sparkles class="h-4 w-4 text-[#B88B28]" />
+                <h2 class="font-serif text-sm font-semibold text-[#0F1F42]">Project assistant</h2>
             </div>
             <button
                 v-if="messages.length && !pending"
                 @click="clearChat"
-                class="text-muted-foreground hover:text-red-400"
+                class="rounded-md p-1 text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-600"
                 title="Clear conversation"
             >
                 <Trash2 class="h-4 w-4" />
@@ -330,7 +326,7 @@ onMounted(() => scrollDown(true));
 
         <div
             v-if="!enabled"
-            class="flex flex-1 items-center justify-center p-6 text-center text-sm text-muted-foreground"
+            class="flex flex-1 items-center justify-center p-6 text-center text-sm text-slate-500"
         >
             The AI assistant is not active. Add an API key in the .env file to
             enable it.
@@ -340,10 +336,10 @@ onMounted(() => scrollDown(true));
             <div
                 ref="scroller"
                 @scroll.passive="onScroll"
-                class="flex-1 space-y-3 overflow-y-auto p-4"
+                class="flex-1 space-y-3 overflow-y-auto bg-[#FBF8F1]/35 p-4"
             >
                 <div v-if="!messages.length && !pending" class="space-y-3">
-                    <p class="text-sm text-muted-foreground">
+                    <p class="text-sm leading-relaxed text-slate-600">
                         Ask about this project, or ask me to draft other tasks
                         while you work on this one. I always propose first and
                         only start after you approve.
@@ -353,7 +349,7 @@ onMounted(() => scrollDown(true));
                             v-for="s in suggestions"
                             :key="s"
                             @click="send(s)"
-                            class="rounded-full border px-3 py-1.5 text-left text-xs hover:bg-accent"
+                            class="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-left text-xs font-medium text-[#0F1F42] transition-colors hover:border-[#D4A843]/60 hover:bg-[#FBF8F1]"
                         >
                             {{ s }}
                         </button>
@@ -363,26 +359,29 @@ onMounted(() => scrollDown(true));
                 <div v-for="m in messages" :key="m.id" class="space-y-2">
                     <div v-if="m.role === 'user'" class="flex justify-end">
                         <div
-                            class="max-w-[85%] whitespace-pre-wrap rounded-2xl bg-primary px-3.5 py-2 text-sm text-primary-foreground"
+                            class="max-w-[85%] whitespace-pre-wrap rounded-2xl bg-[#0F1F42] px-3.5 py-2 text-sm text-[#FBF8F1] shadow-sm"
                         >
                             {{ m.content }}
                         </div>
                     </div>
 
-                    <div v-else class="rounded-2xl bg-muted px-4 py-3">
+                    <div
+                        v-else
+                        class="rounded-2xl border border-slate-200/80 bg-white px-4 py-3 text-[#111D35] shadow-sm shadow-slate-900/5"
+                    >
                         <MarkdownView :text="m.content" />
                         <div
-                            class="mt-2 flex items-center gap-1 border-t border-border/50 pt-2 text-xs"
+                            class="mt-2 flex items-center gap-1 border-t border-slate-100 pt-2 text-xs"
                         >
                             <button
                                 @click="copyMessage(m.content)"
-                                class="rounded px-2 py-1 text-muted-foreground hover:bg-accent hover:text-foreground"
+                                class="rounded px-2 py-1 text-slate-500 transition-colors hover:bg-[#FBF8F1] hover:text-[#0F1F42]"
                             >
                                 Copy
                             </button>
                             <button
                                 @click="emit('open-editor', m.content)"
-                                class="rounded px-2 py-1 text-muted-foreground hover:bg-accent hover:text-foreground"
+                                class="rounded px-2 py-1 text-slate-500 transition-colors hover:bg-[#FBF8F1] hover:text-[#0F1F42]"
                             >
                                 Open in editor
                             </button>
@@ -392,17 +391,17 @@ onMounted(() => scrollDown(true));
                     <!-- Kartu usulan pekerjaan -->
                     <div
                         v-if="m.proposal"
-                        class="ml-1 space-y-3 rounded-xl border border-primary/30 bg-primary/5 p-3"
+                        class="ml-1 space-y-3 rounded-xl border border-[#D4A843]/40 bg-[#FBF8F1] p-3.5 shadow-sm"
                     >
                         <div class="space-y-0.5">
                             <p
-                                class="text-xs font-semibold uppercase tracking-wide text-primary"
+                                class="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#B88B28]"
                             >
                                 Proposed work
                             </p>
                             <p
                                 v-if="m.proposal.summary"
-                                class="text-xs text-muted-foreground"
+                                class="text-xs leading-relaxed text-slate-600"
                             >
                                 {{ m.proposal.summary }}
                             </p>
@@ -416,22 +415,23 @@ onMounted(() => scrollDown(true));
                             >
                                 <CheckCircle2
                                     v-if="t.action === 'draft'"
-                                    class="mt-0.5 h-4 w-4 shrink-0 text-green-500"
+                                    class="mt-0.5 h-4 w-4 shrink-0 text-emerald-600"
                                 />
                                 <MinusCircle
                                     v-else
-                                    class="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground"
+                                    class="mt-0.5 h-4 w-4 shrink-0 text-slate-400"
                                 />
                                 <div class="min-w-0">
                                     <p
+                                        class="font-medium text-[#0F1F42]"
                                         :class="{
-                                            'text-muted-foreground':
+                                            'text-slate-400 line-through':
                                                 t.action === 'skip',
                                         }"
                                     >
                                         {{ t.title }}
                                     </p>
-                                    <p class="text-xs text-muted-foreground">
+                                    <p class="text-xs text-slate-500">
                                         {{
                                             t.action === "draft"
                                                 ? "Will draft"
@@ -451,7 +451,7 @@ onMounted(() => scrollDown(true));
                             <button
                                 @click="approve(m.proposal)"
                                 :disabled="busyProposal === m.proposal.id"
-                                class="rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+                                class="rounded-lg bg-[#D4A843] px-3 py-1.5 text-xs font-semibold text-[#0F1F42] transition-colors hover:bg-[#E0B756] disabled:opacity-50"
                             >
                                 {{
                                     busyProposal === m.proposal.id
@@ -461,19 +461,19 @@ onMounted(() => scrollDown(true));
                             </button>
                             <button
                                 @click="dismiss(m.proposal)"
-                                class="rounded-lg border px-3 py-1.5 text-xs hover:bg-accent"
+                                class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-50 hover:text-[#0F1F42]"
                             >
                                 Dismiss
                             </button>
                         </div>
                         <p
                             v-else-if="m.proposal.status === 'approved'"
-                            class="text-xs text-green-400"
+                            class="text-xs font-medium text-emerald-700"
                         >
                             Approved. Drafts are being written, see the Drafts
                             tab.
                         </p>
-                        <p v-else class="text-xs text-muted-foreground">
+                        <p v-else class="text-xs text-slate-500">
                             Dismissed.
                         </p>
                     </div>
@@ -483,13 +483,15 @@ onMounted(() => scrollDown(true));
                 <template v-if="pending">
                     <div class="flex justify-end">
                         <div
-                            class="max-w-[85%] whitespace-pre-wrap rounded-2xl bg-primary px-3.5 py-2 text-sm text-primary-foreground"
+                            class="max-w-[85%] whitespace-pre-wrap rounded-2xl bg-[#0F1F42] px-3.5 py-2 text-sm text-[#FBF8F1] shadow-sm"
                         >
                             {{ pending }}
                         </div>
                     </div>
 
-                    <div class="rounded-2xl bg-muted px-4 py-3">
+                    <div
+                        class="rounded-2xl border border-slate-200/80 bg-white px-4 py-3 text-[#111D35] shadow-sm"
+                    >
                         <MarkdownView
                             v-if="streamText"
                             :text="streamText"
@@ -497,7 +499,7 @@ onMounted(() => scrollDown(true));
                         />
                         <p
                             v-else
-                            class="animate-pulse text-sm text-muted-foreground"
+                            class="animate-pulse text-sm text-slate-500"
                         >
                             Thinking...
                         </p>
@@ -505,22 +507,22 @@ onMounted(() => scrollDown(true));
                 </template>
             </div>
 
-            <p v-if="error" class="border-t px-4 py-2 text-xs text-red-400">
+            <p v-if="error" class="border-t border-rose-200 bg-rose-50 px-4 py-2 text-xs text-rose-700">
                 {{ error }}
             </p>
 
-            <div class="flex items-end gap-2 border-t p-3">
+            <div class="flex items-end gap-2 border-t border-slate-200/80 bg-white p-3">
                 <textarea
                     v-model="input"
                     rows="2"
                     placeholder="Ask something... (Enter to send, Shift+Enter for a new line)"
-                    class="flex-1 resize-none rounded-lg border bg-transparent px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+                    class="flex-1 resize-none rounded-lg border border-slate-200 bg-[#FBF8F1]/60 px-3 py-2 text-sm text-[#111D35] placeholder:text-slate-400 focus:border-[#D4A843] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#D4A843]/25"
                     @keydown.enter.exact.prevent="send()"
                 />
                 <button
                     @click="send()"
                     :disabled="!!pending || !input.trim()"
-                    class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+                    class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#0F1F42] text-[#E0B756] transition-colors hover:bg-[#162B5A] active:scale-95 disabled:opacity-50"
                 >
                     <Send class="h-4 w-4" />
                 </button>

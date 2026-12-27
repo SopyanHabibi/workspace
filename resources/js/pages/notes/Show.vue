@@ -12,8 +12,18 @@ import {
     PinOff,
     Trash2,
 } from "lucide-vue-next";
-import { computed, onBeforeUnmount, onMounted, ref, watch, type Directive } from "vue";
+import TurndownService from "turndown";
+import {
+    computed,
+    onBeforeUnmount,
+    onMounted,
+    ref,
+    watch,
+    type Directive,
+} from "vue";
 import { toast } from "vue-sonner";
+import TiptapEditor from "@/components/TiptapEditor.vue";
+import { markdownToEditorHtml } from "@/lib/markdown";
 
 interface NoteDetail {
     id: number;
@@ -39,6 +49,36 @@ const form = useForm({
     type: props.note.type,
 });
 
+const turndown = new TurndownService({
+    headingStyle: "atx",
+    codeBlockStyle: "fenced",
+});
+
+function looksLikeHtml(value: string): boolean {
+    return /<\/?[a-z][\s\S]*>/i.test(value.trim());
+}
+
+function toEditorHtml(raw: string): string {
+    if (!raw.trim()) return "";
+    return looksLikeHtml(raw) ? raw : markdownToEditorHtml(raw);
+}
+
+const editorHtml = ref(toEditorHtml(form.content));
+let syncingFromForm = false;
+
+watch(editorHtml, (html) => {
+    if (syncingFromForm) return;
+    form.content = html.trim() ? turndown.turndown(html) : "";
+});
+
+function syncEditorFromForm() {
+    syncingFromForm = true;
+    editorHtml.value = toEditorHtml(form.content);
+    queueMicrotask(() => {
+        syncingFromForm = false;
+    });
+}
+
 const typeStyle: Record<string, string> = {
     personal: "border border-purple-200 bg-purple-50 text-purple-700",
     project: "border border-[#D4A843]/40 bg-[#D4A843]/15 text-[#9C731B]",
@@ -52,9 +92,12 @@ const typeLabel: Record<string, string> = {
 };
 
 const stats = computed(() => {
-    const trimmed = form.content.trim();
-    const words = trimmed ? trimmed.split(/\s+/).length : 0;
-    const chars = form.content.length;
+    const plain = editorHtml.value
+        .replace(/<[^>]+>/g, " ")
+        .replace(/ /gi, " ")
+        .trim();
+    const words = plain ? plain.split(/\s+/).length : 0;
+    const chars = plain.length;
     return { words, chars };
 });
 
@@ -62,9 +105,16 @@ function discardChanges() {
     form.title = props.note.title;
     form.content = props.note.content ?? "";
     form.type = props.note.type;
+    syncEditorFromForm();
 }
 
 function save() {
+    if (mode.value === "edit") {
+        form.content = editorHtml.value.trim()
+            ? turndown.turndown(editorHtml.value)
+            : "";
+    }
+
     form.patch(`/notes/${props.note.id}`, {
         preserveScroll: true,
         onSuccess: () => {
@@ -382,21 +432,15 @@ onBeforeUnmount(() => {
                     </p>
                 </div>
 
-                <div class="px-6 py-6 sm:px-8">
-                    <textarea
-                        v-if="mode === 'edit'"
-                        v-model="form.content"
-                        placeholder="Start writing your thoughts, lecture summary, or action items..."
-                        rows="18"
-                        class="w-full resize-none bg-transparent text-[15px] leading-7 text-[#111D35] placeholder:text-slate-400 focus:outline-none"
-                    />
+                <div class="note-editor-shell min-h-[420px]">
+                    <div v-if="mode === 'edit'" class="h-[520px]">
+                        <TiptapEditor v-model="editorHtml" @save="save" />
+                    </div>
                     <div
                         v-else
-                        class="min-h-[340px] whitespace-pre-line text-[15px] leading-7 text-[#111D35]"
+                        class="md min-h-[340px] px-6 py-6 text-[15px] leading-7 text-[#111D35] sm:px-8"
                     >
-                        <template v-if="form.content.trim()">
-                            {{ form.content }}
-                        </template>
+                        <div v-if="editorHtml.trim()" v-html="editorHtml" />
                         <p v-else class="italic text-slate-400">
                             No content yet. Switch to Edit to start writing.
                         </p>
@@ -517,6 +561,14 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+.note-editor-shell :deep(.bg-background) {
+    background-color: #ffffff;
+}
+
+.note-editor-shell :deep(.bg-muted\/30) {
+    background-color: #fbf8f1;
+}
+
 @keyframes ssPageEnter {
     from {
         opacity: 0;

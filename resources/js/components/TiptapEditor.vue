@@ -88,7 +88,7 @@ const editor = useEditor({
     ],
     editorProps: {
         attributes: {
-            class: 'md tiptap-content mx-auto max-w-4xl focus:outline-none',
+            class: 'md tiptap-content mx-auto max-w-4xl text-[#111D35] focus:outline-none',
         },
         handleKeyDown: (_view, event) => {
             if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
@@ -135,11 +135,11 @@ onBeforeUnmount(() => editor.value?.destroy());
 </script>
 
 <template>
-    <div class="flex h-full min-h-0 flex-col bg-background">
+    <div class="flex h-full min-h-0 flex-col bg-white text-[#111D35]">
         <!-- Toolbar -->
         <div
             v-if="editor"
-            class="sticky top-0 z-10 flex shrink-0 flex-wrap items-center gap-1 border-b bg-muted/30 px-3 py-1.5 backdrop-blur-sm"
+            class="sticky top-0 z-10 flex shrink-0 flex-wrap items-center gap-1 border-b border-slate-200/80 bg-[#FBF8F1]/90 px-3 py-1.5 backdrop-blur-sm"
         >
             <!-- Inline marks -->
             <div class="flex items-center gap-0.5">
@@ -198,7 +198,7 @@ onBeforeUnmount(() => editor.value?.destroy());
                 </button>
             </div>
 
-            <span class="mx-1 h-4 w-px bg-border" />
+            <span class="mx-1 h-4 w-px bg-slate-200" />
 
             <!-- Headings -->
             <div class="flex items-center gap-0.5">
@@ -231,7 +231,7 @@ onBeforeUnmount(() => editor.value?.destroy());
                 </button>
             </div>
 
-            <span class="mx-1 h-4 w-px bg-border" />
+            <span class="mx-1 h-4 w-px bg-slate-200" />
 
             <!-- Lists & blocks -->
             <div class="flex items-center gap-0.5">
@@ -281,7 +281,7 @@ onBeforeUnmount(() => editor.value?.destroy());
                 </button>
             </div>
 
-            <span class="mx-1 h-4 w-px bg-border" />
+            <span class="mx-1 h-4 w-px bg-slate-200" />
 
             <!-- Link & table -->
             <div class="flex items-center gap-0.5">
@@ -333,7 +333,7 @@ onBeforeUnmount(() => editor.value?.destroy());
                         type="button"
                         title="Delete table"
                         @click="editor.chain().focus().deleteTable().run()"
-                        class="toolbar-btn text-red-400 hover:bg-red-500/10 hover:text-red-300"
+                        class="toolbar-btn text-rose-600 hover:bg-rose-50 hover:text-rose-700"
                     >
                         <Trash2 class="h-3.5 w-3.5" />
                     </button>
@@ -360,15 +360,15 @@ onBeforeUnmount(() => editor.value?.destroy());
                 >
                     <Redo2 class="h-3.5 w-3.5" />
                 </button>
-                <span class="hidden items-center gap-1 pl-1.5 text-[11px] text-muted-foreground xl:inline-flex">
-                    <Code2 class="h-3 w-3" />
+                <span class="hidden items-center gap-1 pl-1.5 text-[11px] text-slate-500 xl:inline-flex">
+                    <Code2 class="h-3 w-3 text-[#B88B28]" />
                     Ctrl+S
                 </span>
             </div>
         </div>
 
         <!-- Area editor -->
-        <div class="min-h-0 flex-1 overflow-y-auto px-6 py-5">
+        <div class="min-h-0 flex-1 overflow-y-auto bg-[#FBF8F1]/35 px-6 py-5">
             <EditorContent :editor="editor" />
         </div>
     </div>
@@ -382,18 +382,18 @@ onBeforeUnmount(() => editor.value?.destroy());
     align-items: center;
     justify-content: center;
     border-radius: 0.375rem;
-    color: var(--muted-foreground);
+    color: #475569;
     transition: background-color 120ms ease, color 120ms ease;
 }
 
 .toolbar-btn:hover:not(:disabled) {
-    background-color: var(--accent);
-    color: var(--foreground);
+    background-color: #ffffff;
+    color: #0F1F42;
 }
 
 .toolbar-btn.is-active {
-    background-color: color-mix(in srgb, var(--primary) 18%, transparent);
-    color: var(--primary);
+    background-color: #0F1F42;
+    color: #E0B756;
 }
 
 .tiptap-content {
@@ -405,18 +405,18 @@ onBeforeUnmount(() => editor.value?.destroy());
     content: attr(data-placeholder);
     float: left;
     height: 0;
-    color: var(--muted-foreground);
+    color: #94a3b8;
     pointer-events: none;
 }
 
 .tiptap-content blockquote {
-    border-left: 3px solid color-mix(in srgb, var(--primary) 65%, transparent);
+    border-left: 3px solid #D4A843;
     padding-left: 0.875rem;
-    color: var(--muted-foreground);
+    color: #475569;
 }
 
 .tiptap-content pre {
-    border: 1px solid var(--border);
+    border: 1px solid #0F1F42;
     border-radius: 0.5rem;
     padding: 0.75rem 1rem;
     overflow-x: auto;
@@ -426,7 +426,8 @@ onBeforeUnmount(() => editor.value?.destroy());
     margin: 1rem 0;
     overflow-x: auto;
     border-radius: 0.5rem;
-    border: 1px solid var(--border);
+    border: 1px solid rgba(203, 213, 225, 0.9);
+    background-color: #ffffff;
 }
 
 .tiptap-content table {
@@ -438,18 +439,19 @@ onBeforeUnmount(() => editor.value?.destroy());
 .tiptap-content th,
 .tiptap-content td {
     position: relative;
-    border: 1px solid var(--border);
+    border: 1px solid rgba(203, 213, 225, 0.85);
     padding: 0.5rem 0.65rem;
     vertical-align: top;
 }
 
 .tiptap-content th {
-    background-color: color-mix(in srgb, var(--muted) 75%, transparent);
+    background-color: #FBF8F1;
+    color: #0F1F42;
     font-weight: 600;
 }
 
 .tiptap-content .selectedCell {
-    background-color: color-mix(in srgb, var(--primary) 14%, transparent);
+    background-color: rgba(212, 168, 67, 0.16);
 }
 
 .tiptap-content .column-resize-handle {
@@ -458,7 +460,7 @@ onBeforeUnmount(() => editor.value?.destroy());
     right: -2px;
     bottom: 0;
     width: 4px;
-    background-color: var(--primary);
+    background-color: #D4A843;
     pointer-events: none;
 }
 </style>
