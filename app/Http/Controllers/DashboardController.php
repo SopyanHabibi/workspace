@@ -3,11 +3,39 @@
 namespace App\Http\Controllers;
 
 use App\Support\TaskPriority;
+use App\Models\WorkItem;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 
 class DashboardController extends Controller
 {
+    private function activeIntake($user): ?array
+    {
+        $item = WorkItem::with('attachments')
+            ->where('user_id', $user->id)
+            ->whereNotNull('intake')
+            ->whereIn('status', ['draft', 'planned'])
+            ->latest('updated_at')
+            ->first();
+
+        if (!$item) {
+            return null;
+        }
+
+        return [
+            'id' => $item->id,
+            'status' => $item->status,
+            'title' => $item->title,
+            'deadline' => $item->deadline?->toDateString(),
+            'messages' => $item->intake,
+            'attachments' => $item->attachments->map(fn($a) => [
+                'id' => $a->id,
+                'name' => $a->original_name,
+                'size' => $a->size,
+            ]),
+            'plan' => $item->status === 'planned' ? $item->plan : null,
+        ];
+    }
     public function index(Request $request)
     {
         $workspace = $request->user()->defaultWorkspace();
@@ -25,7 +53,7 @@ class DashboardController extends Controller
             ->pluck('tasks')
             ->flatten()
             ->where('status', '!=', 'done')
-            ->reject(fn ($task) => $task->isBlocked())
+            ->reject(fn($task) => $task->isBlocked())
             ->sortByDesc(fn($task) => TaskPriority::score($task))
             ->take(5)
             ->values()
@@ -60,6 +88,7 @@ class DashboardController extends Controller
             ]),
             'upcomingTasks' => $upcomingTasks,
             'recentActivity' => $recentActivity,
+            'intake' => $this->activeIntake($request->user())
         ]);
     }
 }

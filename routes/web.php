@@ -15,6 +15,7 @@ use App\Http\Controllers\StageController;
 use App\Http\Controllers\DependencyController;
 use App\Http\Controllers\ProjectAssistantController;
 use App\Http\Controllers\AiWorkController;
+use App\Http\Controllers\IntakeController;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
@@ -111,6 +112,11 @@ Route::middleware(['auth'])->group(function () {
 
     Route::post('focus/{task}/drafts', [AiWorkController::class, 'storeDraft'])->name('focus.drafts.store');
     Route::patch('drafts/{draft}', [AiWorkController::class, 'updateDraft'])->name('drafts.update');
+
+    Route::post('intake', [IntakeController::class, 'store'])->middleware('throttle:10,1')->name('intake.store');
+    Route::post('intake/{workItem}/reply', [IntakeController::class, 'reply'])->middleware('throttle:10,1')->name('intake.reply');
+    Route::post('intake/{workItem}/retry', [IntakeController::class, 'retry'])->middleware('throttle:10,1')->name('intake.retry');
+    Route::delete('intake/{workItem}', [IntakeController::class, 'cancel'])->name('intake.cancel');
 });
 
 require __DIR__ . '/settings.php';
