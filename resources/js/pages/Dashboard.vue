@@ -9,6 +9,7 @@ import {
     Timer,
 } from "lucide-vue-next";
 import { computed, onBeforeUnmount, type Directive } from "vue";
+import AiIntake from '@/components/AiIntake.vue'
 
 interface ProjectSummary {
     id: number;
@@ -44,6 +45,7 @@ const props = defineProps<{
     projects: ProjectSummary[];
     upcomingTasks: UpcomingTask[];
     recentActivity: ActivityLog[];
+    intake: any;
 }>();
 
 const inProgressTasks = computed(() =>
@@ -160,6 +162,19 @@ onBeforeUnmount(() => {
                     <Plus class="h-4 w-4" />
                     New Project
                 </Link>
+            </div>
+
+            <!-- WorkSpace AI -->
+            <div v-reveal="0" class="rounded-xl border border-slate-200/80 bg-white p-5 shadow-sm">
+                <div class="mb-4 flex items-center justify-between">
+                    <div>
+                        <p class="text-xs text-slate-500">
+                            Asisten intake untuk menyusun proyek dan tugas dari catatanmu.
+                        </p>
+                    </div>
+                </div>
+
+                <AiIntake :intake="intake" />
             </div>
 
             <!-- Stats row -->
